@@ -77,6 +77,18 @@ export const submitRequest = z.object({
 
 export type SubmitRequest = z.input<typeof submitRequest>;
 
+/**
+ * Editing an application from the candidate portal: the same field rules as
+ * applying, minus the email, which is how the portal finds the candidate.
+ */
+export const editApplicationRequest = z.object({
+  applicationId: z.uuid(),
+  fields: submitRequest.shape.fields.omit({ email: true }),
+  answers: z.record(z.string(), z.unknown()).default({}),
+});
+
+export type EditApplicationRequest = z.input<typeof editApplicationRequest>;
+
 export function isStandardField(key: string): key is StandardField {
   return (STANDARD_FIELDS as readonly string[]).includes(key);
 }

@@ -2,13 +2,16 @@ import "server-only";
 import type { InviteRole } from "@/lib/auth/onboarding";
 import { accentHex, readBranding } from "@/lib/dashboard/settings";
 import { site } from "@/lib/marketing/site";
+import { PORTAL_HOME, portalApplicationPath } from "@/lib/portal/paths";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildIcs } from "./ics";
 import { queueEmails, type EmailToQueue } from "./outbox";
 import { fromAddress } from "./resend";
 import {
   applicationReceived,
+  applicationWithdrawn,
   interviewCancelled,
+  interviewResponse,
   interviewScheduled,
   newApplication,
   teamInvite,
@@ -87,6 +90,7 @@ export function notifyApplicationSubmitted(applicationId: string): Promise<void>
           jobTitle: job.title,
           accent: org.accent,
           careersUrl: `${site.url}/jobs/${org.slug}`,
+          portalUrl: `${site.url}${PORTAL_HOME}`,
         }),
         idempotencyKey: `application.received:${app.id}`,
       },
@@ -130,6 +134,10 @@ async function hiringTeam(orgId: string, createdBy: string | null): Promise<Pers
 
 export type InterviewSnapshot = {
   id: string;
+  createdBy: string | null;
+  timeZone: string | null;
+  candidateResponse: "confirmed" | "reschedule_requested" | null;
+  candidateNote: string | null;
   orgId: string;
   orgName: string;
   accent: string;
@@ -151,7 +159,9 @@ export async function loadInterview(interviewId: string): Promise<InterviewSnaps
   const admin = createAdminClient();
   const { data: iv } = await admin
     .from("interviews")
-    .select("id, org_id, application_id, title, scheduled_at, duration_minutes, interviewer_ids, meeting_url")
+    .select(
+      "id, org_id, application_id, title, scheduled_at, duration_minutes, interviewer_ids, meeting_url, created_by, time_zone, candidate_response, candidate_note",
+    )
     .eq("id", interviewId)
     .maybeSingle();
   if (!iv?.scheduled_at) return null;
@@ -168,6 +178,11 @@ export async function loadInterview(interviewId: string): Promise<InterviewSnaps
 
   return {
     id: iv.id,
+    createdBy: iv.created_by,
+    timeZone: iv.time_zone,
+    candidateResponse:
+      iv.candidate_response === "confirmed" || iv.candidate_response === "reschedule_requested" ? iv.candidate_response : null,
+    candidateNote: iv.candidate_note,
     orgId: org.id,
     orgName: org.name,
     accent: org.accent,
@@ -245,7 +260,12 @@ function interviewEmails(
       to: iv.candidate.email,
       fromName: via(iv.orgName),
       replyTo: opts.replyTo,
-      email: render({ ...base, audience: "candidate", recipientName: iv.candidate.name }),
+      email: render({
+        ...base,
+        audience: "candidate",
+        recipientName: iv.candidate.name,
+        portalUrl: `${site.url}${portalApplicationPath(iv.applicationId)}`,
+      }),
       attachments: [attachment],
       idempotencyKey: candidateKey(kind, iv.id),
     });
@@ -262,6 +282,8 @@ export function notifyInterviewScheduled(
   return safely("interview scheduled", async () => {
     const [iv, [scheduler]] = await Promise.all([loadInterview(interviewId), people([opts.schedulerId])]);
     if (!iv) return;
+    // Remember the scheduler's clock for later emails (the candidate's response).
+    await createAdminClient().from("interviews").update({ time_zone: opts.timeZone }).eq("id", interviewId);
     await queueEmails(
       interviewEmails(iv, "scheduled", {
         timeZone: opts.timeZone,
@@ -288,6 +310,94 @@ export function notifyInterviewCancelled(iv: InterviewSnapshot, opts: { timeZone
       }),
     );
   });
+}
+
+/** Tell whoever scheduled the interview (or the admins) how the candidate answered. */
+export function notifyInterviewResponse(interviewId: string): Promise<void> {
+  return safely("interview response", async () => {
+    const iv = await loadInterview(interviewId);
+    if (!iv?.candidateResponse) return;
+    const recipients = await schedulerOrAdmins(iv.orgId, iv.createdBy);
+    await queueEmails(
+      recipients.map((p) => ({
+        orgId: iv.orgId,
+        template: "interview_response",
+        to: p.email,
+        replyTo: iv.candidate.email,
+        email: interviewResponse({
+          recipientName: p.name,
+          candidateName: iv.candidate.name,
+          orgName: iv.orgName,
+          jobTitle: iv.jobTitle,
+          interviewTitle: iv.title,
+          start: iv.start,
+          timeZone: iv.timeZone ?? "UTC",
+          response: iv.candidateResponse!,
+          note: iv.candidateNote,
+          accent: iv.accent,
+          applicationUrl: `${site.url}/dashboard/applications/${iv.applicationId}`,
+        }),
+        // A candidate can change their answer; each answer is its own email.
+        idempotencyKey: `interview.response:${iv.id}:${iv.candidateResponse}:${hash(iv.candidateNote ?? "")}:${p.id}`,
+      })),
+    );
+  });
+}
+
+/** Tell whoever posted the job (or the admins) that the candidate withdrew. */
+export function notifyApplicationWithdrawn(applicationId: string): Promise<void> {
+  return safely("withdrawal", async () => {
+    const admin = createAdminClient();
+    const { data: app } = await admin
+      .from("applications")
+      .select("id, org_id, job_id, candidate_id, withdrawn_at, withdrawn_reason")
+      .eq("id", applicationId)
+      .maybeSingle();
+    if (!app?.withdrawn_at) return;
+
+    const [{ data: candidate }, { data: job }, org] = await Promise.all([
+      admin.from("candidates").select("full_name").eq("id", app.candidate_id).maybeSingle(),
+      admin.from("jobs").select("title, created_by").eq("id", app.job_id).maybeSingle(),
+      loadOrg(app.org_id),
+    ]);
+    if (!candidate || !job || !org) return;
+
+    const team = await hiringTeam(org.id, job.created_by);
+    await queueEmails(
+      team.map((member) => ({
+        orgId: org.id,
+        template: "application_withdrawn",
+        to: member.email,
+        email: applicationWithdrawn({
+          recipientName: member.name,
+          candidateName: candidate.full_name,
+          orgName: org.name,
+          jobTitle: job.title,
+          reason: app.withdrawn_reason,
+          accent: org.accent,
+          applicationUrl: `${site.url}/dashboard/applications/${app.id}`,
+        }),
+        idempotencyKey: `application.withdrawn:${app.id}:${member.id}`,
+      })),
+    );
+  });
+}
+
+/** The person who scheduled something, if still on the team; otherwise owners and admins. */
+async function schedulerOrAdmins(orgId: string, userId: string | null): Promise<Person[]> {
+  const { data: members } = await createAdminClient().from("org_members").select("user_id, role").eq("org_id", orgId);
+  const list = members ?? [];
+  const ids = userId && list.some((m) => m.user_id === userId)
+    ? [userId]
+    : list.filter((m) => m.role === "owner" || m.role === "admin").map((m) => m.user_id);
+  return people(ids.slice(0, 10));
+}
+
+/** Short, stable fingerprint for idempotency keys (not for security). */
+function hash(value: string): string {
+  let h = 5381;
+  for (let i = 0; i < value.length; i++) h = ((h << 5) + h + value.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
 }
 
 // ---------------------------------------------------------------------------

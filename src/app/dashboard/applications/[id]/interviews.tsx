@@ -37,6 +37,8 @@ export type InterviewView = {
   meeting_url: string | null;
   interviewers: { id: string; name: string }[];
   scorecards: ScorecardView[];
+  candidate_response?: string | null;
+  candidate_note?: string | null;
 };
 export type TeamOption = { id: string; name: string; email: string; role: Role };
 
@@ -55,6 +57,22 @@ export function RecommendationPill({ value }: { value: string | null }) {
       {RECOMMENDATION_LABEL[value]}
     </span>
   );
+}
+
+/** What the candidate said in the portal: confirmed, or asked for another time. */
+function CandidateResponse({ response, note }: { response: string | null; note: string | null }) {
+  if (response === "confirmed") {
+    return <p className="mt-1.5 text-xs font-medium text-emerald-700">✓ Candidate confirmed</p>;
+  }
+  if (response === "reschedule_requested") {
+    return (
+      <div className="mt-1.5 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 ring-1 ring-amber-200">
+        <span className="font-medium">Candidate asked for another time.</span>
+        {note && <span className="mt-0.5 block whitespace-pre-line">“{note}”</span>}
+      </div>
+    );
+  }
+  return <p className="mt-1.5 text-xs text-stone-400">Waiting for the candidate to confirm</p>;
 }
 
 export function InterviewsPanel({
@@ -143,6 +161,7 @@ export function InterviewsPanel({
                   <p className="mt-0.5 text-xs text-stone-500">
                     {iv.scheduled_at ? <LocalTime iso={iv.scheduled_at} /> : "Time not set"} · {iv.duration_minutes} min
                   </p>
+                  {!past && <CandidateResponse response={iv.candidate_response ?? null} note={iv.candidate_note ?? null} />}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {iv.meeting_url && !past && (

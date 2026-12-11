@@ -55,6 +55,8 @@ export type ApplicationReceivedData = {
   jobTitle: string;
   accent?: string;
   careersUrl: string;
+  /** The candidate portal, where they can follow the application. */
+  portalUrl: string;
 };
 
 export function applicationReceived(d: ApplicationReceivedData): RenderedEmail {
@@ -76,6 +78,8 @@ export function applicationReceived(d: ApplicationReceivedData): RenderedEmail {
           ["You'll hear back by email", "Any updates about this role will come to this address."],
           ["Next steps", "If it's a fit, they'll reach out to set up a conversation."],
         ]),
+        button("Track your application", d.portalUrl, d.accent),
+        para("Sign in with this email address to see where your application stands, any time.", { muted: true, small: true }),
         divider(),
         para(`While you wait, <a href="${safeHref(d.careersUrl)}" style="color:inherit">see other open roles at ${esc(d.orgName)}</a>.`, { muted: true, small: true }),
       ].join(""),
@@ -90,6 +94,7 @@ export function applicationReceived(d: ApplicationReceivedData): RenderedEmail {
       "2. Any updates about this role will come to this address.",
       "3. If it's a fit, they'll reach out to set up a conversation.",
       "",
+      `Track your application (sign in with this email): ${d.portalUrl}`,
       `Other open roles: ${d.careersUrl}`,
     ]),
   };
@@ -110,6 +115,8 @@ export type InterviewEmailData = {
   accent?: string;
   /** Interviewers only: the candidate's page in the dashboard. */
   applicationUrl?: string;
+  /** Candidates only: the application in the portal, to confirm or ask for another time. */
+  portalUrl?: string;
 };
 
 function interviewRows(d: InterviewEmailData, when: string): [string, string][] {
@@ -153,7 +160,14 @@ export function interviewScheduled(d: InterviewEmailData): RenderedEmail {
         details(interviewRows(d, when)),
         cta || "",
         para("A calendar invite is attached. Add it to your calendar to see the time in your own time zone.", { muted: true, small: true }),
-        forCandidate ? para("Need to change the time? Reply to this email and let the team know.", { muted: true, small: true }) : "",
+        forCandidate && d.portalUrl
+          ? para(
+              `Please <a href="${safeHref(d.portalUrl)}" style="color:inherit;font-weight:600">confirm you can make it or ask for another time</a>. You can also reply to this email.`,
+              { small: true },
+            )
+          : forCandidate
+            ? para("Need to change the time? Reply to this email and let the team know.", { muted: true, small: true })
+            : "",
       ].join(""),
     }),
     text: plain([
@@ -170,6 +184,7 @@ export function interviewScheduled(d: InterviewEmailData): RenderedEmail {
       !forCandidate && d.applicationUrl ? `\nCandidate: ${d.applicationUrl}` : null,
       "",
       "A calendar invite is attached.",
+      forCandidate && d.portalUrl ? `Confirm or ask for another time: ${d.portalUrl}` : null,
       forCandidate ? "Need to change the time? Reply to this email and let the team know." : null,
     ]),
   };
@@ -312,6 +327,102 @@ export function teamInvite(d: TeamInviteData): RenderedEmail {
       `Accept the invitation: ${d.acceptUrl}`,
       "",
       `This invitation expires in ${d.expiresInDays} days. If you weren't expecting it, you can ignore this email.`,
+    ]),
+  };
+}
+
+export type InterviewResponseData = {
+  recipientName: string | null;
+  candidateName: string;
+  orgName: string;
+  jobTitle: string;
+  interviewTitle: string;
+  start: Date;
+  timeZone: string;
+  response: "confirmed" | "reschedule_requested";
+  note: string | null;
+  accent?: string;
+  applicationUrl: string;
+};
+
+export function interviewResponse(d: InterviewResponseData): RenderedEmail {
+  const when = formatWhen(d.start, d.timeZone);
+  const name = firstName(d.recipientName);
+  const confirmed = d.response === "confirmed";
+  const headline = confirmed ? `${d.candidateName} confirmed ${d.interviewTitle}` : `${d.candidateName} asked for another time`;
+  return {
+    subject: subject(confirmed ? `Confirmed: ${d.candidateName}, ${d.interviewTitle}` : `New time requested: ${d.candidateName}, ${d.interviewTitle}`),
+    html: layout({
+      preheader: confirmed ? `${d.candidateName} will be there on ${when}.` : `${d.candidateName} can't make ${when}.`,
+      brand: d.orgName,
+      accent: d.accent,
+      footer: `You're getting this because you scheduled this interview at ${d.orgName}.`,
+      body: [
+        heading(confirmed ? "Interview confirmed" : "New time requested"),
+        para(esc(name ? `Hi ${name},` : "Hi,")),
+        para(
+          confirmed
+            ? `<strong>${esc(d.candidateName)}</strong> confirmed they can make <strong>${esc(d.interviewTitle)}</strong> on ${esc(when)}.`
+            : `<strong>${esc(d.candidateName)}</strong> can't make <strong>${esc(d.interviewTitle)}</strong> on ${esc(when)} and asked for another time.`,
+        ),
+        d.note
+          ? details([
+              ["Role", esc(d.jobTitle)],
+              [confirmed ? "Note" : "Times that work", esc(d.note).replace(/\n/g, "<br>")],
+            ])
+          : details([["Role", esc(d.jobTitle)]]),
+        button(confirmed ? "Open candidate" : "Reschedule", d.applicationUrl, d.accent),
+        confirmed ? "" : para("Cancel this interview and schedule a new one; the candidate gets a fresh invite.", { muted: true, small: true }),
+      ].join(""),
+    }),
+    text: plain([
+      name ? `Hi ${name},` : "Hi,",
+      "",
+      headline + (confirmed ? ` on ${when}.` : ` (was ${when}).`),
+      `Role: ${d.jobTitle}`,
+      d.note ? `${confirmed ? "Note" : "Times that work"}: ${d.note}` : null,
+      "",
+      `${confirmed ? "Open candidate" : "Reschedule"}: ${d.applicationUrl}`,
+    ]),
+  };
+}
+
+export type ApplicationWithdrawnData = {
+  recipientName: string | null;
+  candidateName: string;
+  orgName: string;
+  jobTitle: string;
+  reason: string | null;
+  accent?: string;
+  applicationUrl: string;
+};
+
+export function applicationWithdrawn(d: ApplicationWithdrawnData): RenderedEmail {
+  const name = firstName(d.recipientName);
+  return {
+    subject: subject(`${d.candidateName} withdrew from ${d.jobTitle}`),
+    html: layout({
+      preheader: `${d.candidateName} withdrew their application.`,
+      brand: d.orgName,
+      accent: d.accent,
+      footer: `You're getting this because you posted ${d.jobTitle} at ${d.orgName}.`,
+      body: [
+        heading("Application withdrawn"),
+        para(esc(name ? `Hi ${name},` : "Hi,")),
+        para(`<strong>${esc(d.candidateName)}</strong> withdrew their application for ${esc(d.jobTitle)}.`),
+        d.reason ? details([["Their reason", esc(d.reason).replace(/\n/g, "<br>")]]) : "",
+        button("Open candidate", d.applicationUrl, d.accent),
+        para("Any upcoming interviews with them are still on the calendar. Cancel them from the candidate's page.", { muted: true, small: true }),
+      ].join(""),
+    }),
+    text: plain([
+      name ? `Hi ${name},` : "Hi,",
+      "",
+      `${d.candidateName} withdrew their application for ${d.jobTitle}.`,
+      d.reason ? `Their reason: ${d.reason}` : null,
+      "",
+      `Open candidate: ${d.applicationUrl}`,
+      "Any upcoming interviews with them are still on the calendar. Cancel them from the candidate's page.",
     ]),
   };
 }

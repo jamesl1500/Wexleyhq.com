@@ -1,7 +1,9 @@
 import { site } from "@/lib/marketing/site";
 import {
   applicationReceived,
+  applicationWithdrawn,
   interviewCancelled,
+  interviewResponse,
   interviewScheduled,
   newApplication,
   teamInvite,
@@ -34,11 +36,18 @@ export const EMAIL_SAMPLES: Record<string, { label: string; render: () => Render
         jobTitle: "Senior Backend Engineer",
         accent: "#4f46e5",
         careersUrl: `${site.url}/jobs/northwind`,
+        portalUrl: `${site.url}/candidate`,
       }),
   },
   interview_scheduled_candidate: {
     label: "Candidate: interview scheduled",
-    render: () => interviewScheduled({ ...interview, audience: "candidate", recipientName: "Ada Lovelace" }),
+    render: () =>
+      interviewScheduled({
+        ...interview,
+        audience: "candidate",
+        recipientName: "Ada Lovelace",
+        portalUrl: `${site.url}/candidate/applications/sample`,
+      }),
   },
   interview_cancelled_candidate: {
     label: "Candidate: interview cancelled",
@@ -72,6 +81,53 @@ export const EMAIL_SAMPLES: Record<string, { label: string; render: () => Render
   interview_cancelled_panel: {
     label: "Team: interview cancelled (panel)",
     render: () => interviewCancelled({ ...interview, audience: "interviewer", recipientName: "Grace Hopper" }),
+  },
+  interview_response_confirmed: {
+    label: "Team: candidate confirmed an interview",
+    render: () =>
+      interviewResponse({
+        recipientName: "Grace Hopper",
+        candidateName: "Ada Lovelace",
+        orgName: "Northwind Labs",
+        jobTitle: "Senior Backend Engineer",
+        interviewTitle: "Technical interview",
+        start: interview.start,
+        timeZone: "America/New_York",
+        response: "confirmed",
+        note: null,
+        accent: "#4f46e5",
+        applicationUrl: `${site.url}/dashboard/applications/sample`,
+      }),
+  },
+  interview_response_reschedule: {
+    label: "Team: candidate asked for another time",
+    render: () =>
+      interviewResponse({
+        recipientName: "Grace Hopper",
+        candidateName: "Ada Lovelace",
+        orgName: "Northwind Labs",
+        jobTitle: "Senior Backend Engineer",
+        interviewTitle: "Technical interview",
+        start: interview.start,
+        timeZone: "America/New_York",
+        response: "reschedule_requested",
+        note: "Any weekday after 3pm Eastern next week works.\nThursday morning is also fine.",
+        accent: "#4f46e5",
+        applicationUrl: `${site.url}/dashboard/applications/sample`,
+      }),
+  },
+  application_withdrawn: {
+    label: "Team: candidate withdrew",
+    render: () =>
+      applicationWithdrawn({
+        recipientName: "Grace Hopper",
+        candidateName: "Ada Lovelace",
+        orgName: "Northwind Labs",
+        jobTitle: "Senior Backend Engineer",
+        reason: "I accepted another offer.",
+        accent: "#4f46e5",
+        applicationUrl: `${site.url}/dashboard/applications/sample`,
+      }),
   },
   team_invite: {
     label: "Team: invitation",

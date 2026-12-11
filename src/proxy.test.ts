@@ -122,3 +122,37 @@ describe("matcher", () => {
     expect(pattern.test(path)).toBe(false);
   });
 });
+
+describe("candidate portal", () => {
+  it.each([
+    ["/candidate", "/candidate/sign-in?next=%2Fcandidate"],
+    ["/candidate/applications/abc", "/candidate/sign-in?next=%2Fcandidate%2Fapplications%2Fabc"],
+  ])("signed out, %s goes to the portal sign-in", async (path, expected) => {
+    const res = await visit(path);
+    expect(res.status).toBe(307);
+    expect(location(res)).toBe(`https://wexleyhq.com${expected}`);
+  });
+
+  it("lets signed-out visitors see the portal sign-in page", async () => {
+    const res = await visit("/candidate/sign-in?next=%2Fcandidate%2Fapplications%2Fabc");
+    expect(location(res)).toBeNull();
+  });
+
+  it("sends signed-in visitors from the sign-in page into the portal, never outside it", async () => {
+    session.signedIn = true;
+    expect(location(await visit("/candidate/sign-in?next=%2Fcandidate%2Fapplications%2Fabc"))).toBe(
+      "https://wexleyhq.com/candidate/applications/abc",
+    );
+    expect(location(await visit("/candidate/sign-in?next=%2Fdashboard"))).toBe("https://wexleyhq.com/candidate");
+    expect(location(await visit("/candidate/sign-in?next=https%3A%2F%2Fevil.com"))).toBe("https://wexleyhq.com/candidate");
+  });
+
+  it("lets signed-in users into the portal", async () => {
+    session.signedIn = true;
+    expect(location(await visit("/candidate"))).toBeNull();
+  });
+
+  it("doesn't treat look-alike paths as the portal", async () => {
+    expect(location(await visit("/candidates-guide"))).toBeNull();
+  });
+});

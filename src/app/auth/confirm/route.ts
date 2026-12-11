@@ -32,7 +32,9 @@ export async function GET(request: NextRequest) {
   }
 
   if (failed) {
-    const errorUrl = new URL("/login", url.origin);
+    // Candidates came from the portal's sign-in page; send them back there.
+    const fromPortal = next === "/candidate" || next.startsWith("/candidate/");
+    const errorUrl = new URL(fromPortal ? "/candidate/sign-in" : "/login", url.origin);
     errorUrl.searchParams.set("error", "link_invalid");
     return NextResponse.redirect(errorUrl);
   }

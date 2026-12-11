@@ -147,7 +147,7 @@ export async function getBoard(orgId: string, jobId: string) {
     supabase.from("pipeline_stages").select("id, name, kind, position").eq("org_id", orgId).eq("job_id", jobId).order("position"),
     supabase
       .from("applications")
-      .select("id, stage_id, created_at, updated_at, source, ai_prefilled_fields, candidates(full_name, email), interviews(scheduled_at)")
+      .select("id, stage_id, created_at, updated_at, source, ai_prefilled_fields, withdrawn_at, candidates(full_name, email), interviews(scheduled_at)")
       .eq("org_id", orgId)
       .eq("job_id", jobId)
       .order("created_at", { ascending: false })
@@ -174,7 +174,7 @@ export async function getApplication(orgId: string, applicationId: string) {
     await supabase
       .from("applications")
       .select(
-        `id, job_id, candidate_id, stage_id, answers, ai_prefilled_fields, source, rejected_reason, created_at, updated_at,
+        `id, job_id, candidate_id, stage_id, answers, ai_prefilled_fields, source, rejected_reason, withdrawn_at, withdrawn_reason, created_at, updated_at,
          candidates(id, full_name, email, phone, location, links),
          jobs(id, title, form_schema),
          resumes(id, file_name, mime_type, size_bytes, parsed, parse_status)`,
@@ -216,7 +216,9 @@ export async function getApplication(orgId: string, applicationId: string) {
       .limit(20),
     supabase
       .from("interviews")
-      .select("id, title, scheduled_at, duration_minutes, meeting_url, interviewer_ids, scorecards(id, author_id, ratings, recommendation, notes, submitted_at)")
+      .select(
+        "id, title, scheduled_at, duration_minutes, meeting_url, interviewer_ids, candidate_response, candidate_note, candidate_responded_at, scorecards(id, author_id, ratings, recommendation, notes, submitted_at)",
+      )
       .eq("org_id", orgId)
       .eq("application_id", app.id)
       .order("scheduled_at", { ascending: true, nullsFirst: false })

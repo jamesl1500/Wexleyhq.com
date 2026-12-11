@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/auth/redirects";
+import { PORTAL_HOME, PORTAL_SIGN_IN, portalNext } from "@/lib/portal/paths";
 
 /**
  * Refreshes the Supabase auth session on every matched request and keeps the
@@ -37,6 +38,24 @@ export async function proxy(request: NextRequest) {
   const isSignedIn = Boolean(data?.claims);
 
   const { pathname, search } = request.nextUrl;
+  const inPortal = pathname === PORTAL_HOME || pathname.startsWith(`${PORTAL_HOME}/`);
+
+  // The candidate portal has its own sign-in page (a magic link, no password).
+  if (inPortal) {
+    if (pathname === PORTAL_SIGN_IN) {
+      if (!isSignedIn) return response;
+      const next = portalNext(request.nextUrl.searchParams.get("next"));
+      return withCookies(NextResponse.redirect(new URL(next, request.nextUrl.origin)), response);
+    }
+    if (!isSignedIn) {
+      const url = request.nextUrl.clone();
+      url.pathname = PORTAL_SIGN_IN;
+      url.search = "";
+      url.searchParams.set("next", pathname + search);
+      return withCookies(NextResponse.redirect(url), response);
+    }
+    return response;
+  }
 
   // Signed-out visitors can't reach the app; send them to sign in and back.
   if (!isSignedIn && PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
