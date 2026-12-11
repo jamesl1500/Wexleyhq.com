@@ -295,6 +295,75 @@ export type Database = {
           },
         ]
       }
+      marketing_leads: {
+        Row: {
+          company: string | null
+          company_size: string | null
+          created_at: string
+          current_ats: string | null
+          email: string
+          full_name: string | null
+          hiring_volume: string | null
+          id: string
+          job_title: string | null
+          kind: string
+          landing_path: string | null
+          message: string | null
+          plan: string | null
+          referrer: string | null
+          source_path: string | null
+          utm_campaign: string | null
+          utm_content: string | null
+          utm_medium: string | null
+          utm_source: string | null
+          utm_term: string | null
+        }
+        Insert: {
+          company?: string | null
+          company_size?: string | null
+          created_at?: string
+          current_ats?: string | null
+          email: string
+          full_name?: string | null
+          hiring_volume?: string | null
+          id?: string
+          job_title?: string | null
+          kind: string
+          landing_path?: string | null
+          message?: string | null
+          plan?: string | null
+          referrer?: string | null
+          source_path?: string | null
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+          utm_term?: string | null
+        }
+        Update: {
+          company?: string | null
+          company_size?: string | null
+          created_at?: string
+          current_ats?: string | null
+          email?: string
+          full_name?: string | null
+          hiring_volume?: string | null
+          id?: string
+          job_title?: string | null
+          kind?: string
+          landing_path?: string | null
+          message?: string | null
+          plan?: string | null
+          referrer?: string | null
+          source_path?: string | null
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+          utm_term?: string | null
+        }
+        Relationships: []
+      }
       notes: {
         Row: {
           application_id: string
@@ -333,6 +402,53 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "applications"
             referencedColumns: ["id", "org_id"]
+          },
+        ]
+      }
+      org_invitations: {
+        Row: {
+          accepted_at: string | null
+          accepted_by: string | null
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string | null
+          org_id: string
+          role: Database["public"]["Enums"]["org_role"]
+          token: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          created_at?: string
+          email: string
+          expires_at?: string
+          id?: string
+          invited_by?: string | null
+          org_id: string
+          role?: Database["public"]["Enums"]["org_role"]
+          token?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          invited_by?: string | null
+          org_id?: string
+          role?: Database["public"]["Enums"]["org_role"]
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "org_invitations_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -575,9 +691,52 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_invitation: {
+        Args: { p_token: string }
+        Returns: string
+      }
       create_organization: {
         Args: { p_name: string; p_slug: string }
         Returns: string
+      }
+      job_summaries: {
+        Args: { p_org: string }
+        Returns: {
+          id: string
+          title: string
+          slug: string
+          status: Database["public"]["Enums"]["job_status"]
+          department: string | null
+          location: string | null
+          published_at: string | null
+          updated_at: string
+          total: number
+          active: number
+          new_this_week: number
+        }[]
+      }
+      move_application: {
+        Args: { p_application: string; p_stage: string; p_reason?: string | null }
+        Returns: undefined
+      }
+      org_directory: {
+        Args: { p_org: string }
+        Returns: {
+          user_id: string
+          full_name: string | null
+          email: string
+          role: Database["public"]["Enums"]["org_role"]
+          joined_at: string
+        }[]
+      }
+      org_overview: {
+        Args: { p_org: string }
+        Returns: {
+          open_jobs: number
+          active_applications: number
+          new_this_week: number
+          hired_this_month: number
+        }[]
       }
       submit_application: {
         Args: {

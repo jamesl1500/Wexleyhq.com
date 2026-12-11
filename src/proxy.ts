@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { safeNext } from "@/lib/auth/redirects";
 
 /**
  * Refreshes the Supabase auth session on every matched request and keeps the
@@ -35,19 +36,39 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const isSignedIn = Boolean(data?.claims);
 
-  if (!isSignedIn && request.nextUrl.pathname.startsWith("/dashboard")) {
+  const { pathname, search } = request.nextUrl;
+
+  // Signed-out visitors can't reach the app; send them to sign in and back.
+  if (!isSignedIn && PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.searchParams.set("next", request.nextUrl.pathname);
-    return NextResponse.redirect(url);
+    url.search = "";
+    url.searchParams.set("next", pathname + search);
+    return withCookies(NextResponse.redirect(url), response);
+  }
+
+  // Signed-in users don't need the sign-in or sign-up pages. The dashboard
+  // forwards anyone without a workspace on to onboarding.
+  if (isSignedIn && GUEST_ONLY.includes(pathname)) {
+    const next = safeNext(request.nextUrl.searchParams.get("next"));
+    return withCookies(NextResponse.redirect(new URL(next, request.nextUrl.origin)), response);
   }
 
   return response;
 }
 
+const PROTECTED = ["/dashboard", "/onboarding"];
+const GUEST_ONLY = ["/login", "/signup", "/forgot-password"];
+
+/** Carry any refreshed session cookies over to a redirect response. */
+function withCookies(redirect: NextResponse, from: NextResponse) {
+  from.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+  return redirect;
+}
+
 export const config = {
   matcher: [
-    // Skip static assets, images, and the public apply API.
-    "/((?!_next/static|_next/image|favicon.ico|api/apply|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // Skip static assets, images, SEO files, and the public apply and lead APIs.
+    "/((?!_next/static|_next/image|favicon.ico|api/apply|api/leads|robots.txt|sitemap.xml|opengraph-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

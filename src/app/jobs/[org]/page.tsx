@@ -8,7 +8,12 @@ import { jobMeta } from "@/lib/jobs/format";
 export async function generateMetadata({ params }: PageProps<"/jobs/[org]">): Promise<Metadata> {
   const { org: orgSlug } = await params;
   const org = await getPublicOrg(orgSlug);
-  return { title: org ? `Careers at ${org.name}` : "Careers" };
+  if (!org) return { title: "Careers", robots: { index: false } };
+  return {
+    title: `Careers at ${org.name}`,
+    description: `See open roles at ${org.name} and apply in seconds: upload your resume and we'll fill in the application for you.`,
+    alternates: { canonical: `/jobs/${org.slug}` },
+  };
 }
 
 // Not async: the shell renders instantly and the org-specific list streams in.

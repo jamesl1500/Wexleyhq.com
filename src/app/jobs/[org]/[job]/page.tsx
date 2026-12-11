@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getOpenJob, getPublicOrg } from "@/lib/jobs/public";
 import { formatSalary, jobMeta } from "@/lib/jobs/format";
+import { JsonLd } from "@/components/marketing/ui";
+import { excerpt, jobPostingLd } from "@/lib/jobs/structured-data";
 import { ApplyForm } from "./apply-form";
 
 type Params = PageProps<"/jobs/[org]/[job]">["params"];
@@ -12,7 +14,17 @@ export async function generateMetadata({ params }: PageProps<"/jobs/[org]/[job]"
   const { org: orgSlug, job: jobSlug } = await params;
   const org = await getPublicOrg(orgSlug);
   const job = org ? await getOpenJob(org.id, jobSlug) : null;
-  return { title: job && org ? `${job.title} at ${org.name}` : "Job not found" };
+  if (!job || !org) return { title: "Job not found", robots: { index: false } };
+  const title = `${job.title} at ${org.name}`;
+  const description = job.description
+    ? excerpt(job.description)
+    : `Apply for ${job.title} at ${org.name}. Upload your resume and we'll fill in the application for you.`;
+  return {
+    title,
+    description,
+    alternates: { canonical: `/jobs/${org.slug}/${job.slug}` },
+    openGraph: { type: "website", title, description, url: `/jobs/${org.slug}/${job.slug}`, images: ["/opengraph-image"] },
+  };
 }
 
 // Not async: the shell renders instantly and the job streams in.
@@ -37,6 +49,7 @@ async function JobDetail({ params }: { params: Params }) {
 
   return (
     <>
+      <JsonLd data={jobPostingLd(job, org)} />
       <Link href={`/jobs/${org.slug}`} className="text-sm text-stone-500 hover:text-stone-800">
         ← All roles at {org.name}
       </Link>
