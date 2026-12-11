@@ -6,6 +6,7 @@ import { getOpenJob, getPublicOrg } from "@/lib/jobs/public";
 import { formatSalary, jobMeta } from "@/lib/jobs/format";
 import { JsonLd } from "@/components/marketing/ui";
 import { excerpt, jobPostingLd } from "@/lib/jobs/structured-data";
+import { accentHex } from "@/lib/dashboard/settings";
 import { ApplyForm } from "./apply-form";
 
 type Params = PageProps<"/jobs/[org]/[job]">["params"];
@@ -45,7 +46,8 @@ async function JobDetail({ params }: { params: Params }) {
   const job = await getOpenJob(org.id, jobSlug);
   if (!job) notFound();
 
-  const salary = formatSalary(job.salary_min, job.salary_max, job.salary_currency);
+  const salary = org.showSalary ? formatSalary(job.salary_min, job.salary_max, job.salary_currency) : null;
+  const accent = accentHex(org.branding.accent);
 
   return (
     <>
@@ -64,7 +66,7 @@ async function JobDetail({ params }: { params: Params }) {
         <section className="mt-8 whitespace-pre-line leading-7 text-stone-700">{job.description}</section>
       )}
 
-      <section className="mt-12 rounded-2xl border border-stone-200 bg-white p-6 sm:p-8">
+      <section className="mt-12 rounded-2xl border border-stone-200 border-t-4 bg-white p-6 sm:p-8" style={{ borderTopColor: accent }}>
         <h2 className="text-xl font-semibold text-stone-900">Apply for this role</h2>
         <ApplyForm jobId={job.id} questions={job.form.questions} />
       </section>

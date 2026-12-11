@@ -1,0 +1,141 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryMock } from "../../../../test/mocks";
+import { APP, ORG_A, OTHER, USER, asRole, mocks, resetState, state } from "../../../../test/dashboard";
+
+vi.mock("@/lib/auth/session", () => mocks.session());
+vi.mock("next/headers", () => mocks.headers());
+vi.mock("next/navigation", () => mocks.navigation());
+vi.mock("next/cache", () => mocks.cache());
+vi.mock("@/lib/supabase/server", () => mocks.supabase());
+
+const { cancelInterview, scheduleInterview, submitScorecard } = await import("./interviews");
+const INTERVIEW = "83e3a2c6-94a5-46d7-8123-8e9fa0b1c2d3";
+
+const valid = {
+  applicationId: APP,
+  title: "  Technical interview ",
+  scheduledAt: "2026-12-15T15:00:00.000Z",
+  durationMinutes: "60",
+  interviewerIds: [USER, OTHER],
+  meetingUrl: " meet.google.com/abc-defg-hij ",
+};
+
+const ratings = { skills: 4, problem_solving: 3, communication: 0, collaboration: 2 };
+
+beforeEach(resetState);
+
+describe("scheduleInterview", () => {
+  it("schedules through the atomic RPC with cleaned values", async () => {
+    state.rpc.mockResolvedValue({ data: INTERVIEW, error: null });
+    expect(await scheduleInterview(valid)).toEqual({ id: INTERVIEW });
+    expect(state.rpc).toHaveBeenCalledWith("schedule_interview", {
+      p_application: APP,
+      p_title: "Technical interview",
+      p_scheduled_at: "2026-12-15T15:00:00.000Z",
+      p_duration: 60,
+      p_interviewers: [USER, OTHER],
+      p_meeting_url: "https://meet.google.com/abc-defg-hij",
+    });
+    expect(state.refresh).toHaveBeenCalled();
+  });
+
+  it("refuses interviewers before reaching the database", async () => {
+    asRole("interviewer");
+    expect(await scheduleInterview(valid)).toEqual({ error: "You don't have permission to do that." });
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ interviewerIds: [] }, "interviewerIds", /at least one/],
+    [{ scheduledAt: "tomorrow" }, "scheduledAt", /date and time/],
+    [{ meetingUrl: "javascript:alert(1)" }, "meetingUrl", /full link/],
+    [{ title: "   " }, "title", /Name the interview/],
+    [{ durationMinutes: "9999" }, "durationMinutes", /.+/],
+  ])("validates %o", async (patch, field, message) => {
+    const res = await scheduleInterview({ ...valid, ...patch });
+    expect(res.fieldErrors?.[field]).toMatch(message);
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it("explains a panel member who isn't on the team", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "23514", message: "check" } });
+    expect(await scheduleInterview(valid)).toEqual({ fieldErrors: { interviewerIds: "Everyone on the panel must be on your team" } });
+    expect(state.refresh).not.toHaveBeenCalled();
+  });
+
+  it("maps a missing application", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "P0002", message: "x" } });
+    expect((await scheduleInterview(valid)).error).toMatch(/no longer exists/);
+  });
+});
+
+describe("cancelInterview", () => {
+  it("cancels through the RPC", async () => {
+    expect(await cancelInterview(INTERVIEW)).toEqual({});
+    expect(state.rpc).toHaveBeenCalledWith("cancel_interview", { p_interview: INTERVIEW });
+    expect(state.refresh).toHaveBeenCalled();
+  });
+
+  it("rejects bad ids and interviewers", async () => {
+    expect((await cancelInterview("nope")).error).toMatch(/doesn't exist/);
+    asRole("interviewer");
+    expect((await cancelInterview(INTERVIEW)).error).toMatch(/permission/);
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it("reports an interview that's already gone", async () => {
+    state.rpc.mockResolvedValue({ error: { code: "P0002", message: "x" } });
+    expect((await cancelInterview(INTERVIEW)).error).toMatch(/already cancelled/);
+  });
+});
+
+describe("submitScorecard", () => {
+  const assigned = { data: { id: INTERVIEW, application_id: APP, interviewer_ids: [USER] }, error: null };
+
+  it("lets an assigned interviewer submit, and logs it", async () => {
+    asRole("interviewer");
+    state.db = createQueryMock({ interviews: assigned });
+    expect(await submitScorecard({ interviewId: INTERVIEW, ratings, recommendation: "yes", notes: "  Clear thinker. " })).toEqual({});
+
+    const [read, upsert, event] = state.db.calls;
+    expect(read.table).toBe("interviews");
+    expect(read.ops).toContainEqual(["eq", ["org_id", ORG_A]]);
+    expect(upsert.table).toBe("scorecards");
+    const [row, options] = upsert.ops[0][1] as [Record<string, unknown>, unknown];
+    expect(row).toMatchObject({ org_id: ORG_A, interview_id: INTERVIEW, author_id: USER, ratings, recommendation: "yes", notes: "Clear thinker." });
+    expect(typeof row.submitted_at).toBe("string");
+    expect(options).toEqual({ onConflict: "interview_id,author_id" });
+    expect(event.table).toBe("application_events");
+    expect(event.ops[0][1][0]).toMatchObject({ type: "scorecard.submitted", application_id: APP, actor_id: USER });
+    expect(state.refresh).toHaveBeenCalled();
+  });
+
+  it("refuses someone who isn't on the interview", async () => {
+    state.db = createQueryMock({ interviews: { data: { id: INTERVIEW, application_id: APP, interviewer_ids: [OTHER] }, error: null } });
+    expect((await submitScorecard({ interviewId: INTERVIEW, ratings, recommendation: "no", notes: "" })).error).toMatch(/Only interviewers/);
+    expect(state.db.calls).toHaveLength(1);
+  });
+
+  it("refuses an interview it can't see", async () => {
+    state.db = createQueryMock({ interviews: { data: null, error: null } });
+    expect((await submitScorecard({ interviewId: INTERVIEW, ratings, recommendation: "no", notes: "" })).error).toMatch(/Only interviewers/);
+  });
+
+  it.each([
+    [{ recommendation: "maybe" }, "recommendation"],
+    [{ ratings: { ...ratings, skills: 7 } }, "ratings.skills"],
+    [{ notes: "x".repeat(5001) }, "notes"],
+  ])("validates %o", async (patch, field) => {
+    const res = await submitScorecard({ interviewId: INTERVIEW, ratings, recommendation: "yes", notes: "", ...patch });
+    expect(res.fieldErrors?.[field]).toBeTruthy();
+    expect(state.db.calls).toHaveLength(0);
+  });
+
+  it("keeps the scorecard when only the audit event fails", async () => {
+    state.db = createQueryMock({ interviews: assigned, application_events: { error: { code: "XX000", message: "boom" } } });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await submitScorecard({ interviewId: INTERVIEW, ratings, recommendation: "strong_yes", notes: "" })).toEqual({});
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+});

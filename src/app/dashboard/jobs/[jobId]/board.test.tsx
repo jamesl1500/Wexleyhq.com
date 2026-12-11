@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +7,7 @@ const moveApplication = vi.fn();
 vi.mock("../../actions/applications", () => ({ moveApplication: (...a: unknown[]) => moveApplication(...a) }));
 
 const { Board } = await import("./board");
+const { ToastProvider } = await import("@/components/dashboard/toast");
 
 const stages = [
   { id: "s1", name: "Applied", kind: "applied" as const },
@@ -58,5 +59,52 @@ describe("Board", () => {
     render(<Board stages={stages} applications={apps} canMove={false} now="2026-12-10T12:00:00Z" />);
     expect(screen.queryByLabelText(/to stage/)).toBeNull();
     expect(screen.getByRole("link", { name: "Ada Lovelace" }).getAttribute("href")).toBe("/dashboard/applications/a1");
+  });
+
+  it("moves a card by dragging it onto another column", async () => {
+    moveApplication.mockResolvedValue({});
+    render(<Board stages={stages} applications={apps} canMove now="2026-12-10T12:00:00Z" />);
+    const card = screen.getByRole("link", { name: "Grace Hopper" }).closest("li")!;
+    const data = new Map<string, string>();
+    const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? "", effectAllowed: "", dropEffect: "" };
+
+    fireEvent.dragStart(card, { dataTransfer });
+    const target = column(/^Screen, 0 candidates/);
+    fireEvent.dragOver(target, { dataTransfer });
+    expect(within(target).getByText("Drop here")).toBeTruthy();
+    fireEvent.drop(target, { dataTransfer });
+
+    await waitFor(() => expect(within(column(/^Screen, 1 candidates/)).getByText("Grace Hopper")).toBeTruthy());
+    expect(moveApplication).toHaveBeenCalledWith({ applicationId: "a2", stageId: "s2" });
+  });
+
+  it("offers an undo that moves the candidate back", async () => {
+    moveApplication.mockResolvedValue({});
+    render(
+      <ToastProvider>
+        <Board stages={stages} applications={apps} canMove now="2026-12-10T12:00:00Z" />
+      </ToastProvider>,
+    );
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText("Move Ada Lovelace to stage"), "s2");
+    expect(await screen.findByText("Moved Ada Lovelace to Screen")).toBeTruthy();
+
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(moveApplication).toHaveBeenLastCalledWith({ applicationId: "a1", stageId: "s1" }));
+    expect(await screen.findByText(/Ada Lovelace is back in Applied/)).toBeTruthy();
+  });
+
+  it("filters cards by name or email", async () => {
+    render(<Board stages={stages} applications={apps} canMove now="2026-12-10T12:00:00Z" />);
+    await userEvent.setup().type(screen.getByLabelText("Filter candidates"), "grace");
+    expect(within(column(/^Applied, 1 candidates/)).getByText("Grace Hopper")).toBeTruthy();
+    expect(screen.queryByText("Ada Lovelace")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("1 match");
+  });
+
+  it("flags candidates waiting a week or more", () => {
+    const old = [{ ...apps[1], updated_at: "2026-12-01T12:00:00Z" }];
+    render(<Board stages={stages} applications={old} canMove={false} now="2026-12-10T12:00:00Z" />);
+    expect(screen.getByText("9d in stage")).toBeTruthy();
   });
 });

@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
+import { planLimitMessage } from "@/lib/billing/plans";
 import { actionContext } from "@/lib/dashboard/context";
 import { jobSchema, jobSlug, jobStatusSchema, toFormSchema, type JobOutput } from "@/lib/dashboard/schemas";
 import { createClient } from "@/lib/supabase/server";
@@ -91,6 +92,8 @@ export async function setJobStatus(input: unknown): Promise<JobActionResult> {
     .eq("id", parsed.data.jobId)
     .select("id");
   if (error) {
+    const limit = planLimitMessage(error, "jobs");
+    if (limit) return { error: limit };
     console.error("set job status failed", error);
     return { error: "We couldn't update the job. Please try again." };
   }

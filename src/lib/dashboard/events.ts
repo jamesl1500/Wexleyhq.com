@@ -2,7 +2,14 @@
 
 type Payload = Record<string, unknown> | null | undefined;
 
-const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+const RECOMMENDATION_TEXT: Record<string, string> = {
+  strong_yes: "strong yes",
+  yes: "yes",
+  no: "no",
+  strong_no: "strong no",
+};
+
+const str =(v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 export function describeEvent(type: string, payload: Payload): string {
   const p = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
@@ -20,6 +27,18 @@ export function describeEvent(type: string, payload: Payload): string {
       if (p.to_kind === "hired") return "Marked as hired";
       const from = str(p.from);
       return from ? `Moved from ${from} to ${to}` : `Moved to ${to}`;
+    }
+    case "interview.scheduled": {
+      const title = str(p.title);
+      return title ? `Scheduled ${title}` : "Scheduled an interview";
+    }
+    case "interview.cancelled": {
+      const title = str(p.title);
+      return title ? `Cancelled ${title}` : "Cancelled an interview";
+    }
+    case "scorecard.submitted": {
+      const rec = typeof p.recommendation === "string" ? RECOMMENDATION_TEXT[p.recommendation] : undefined;
+      return rec ? `Submitted a scorecard: ${rec}` : "Submitted a scorecard";
     }
     default:
       return type.replace(/[._]/g, " ");

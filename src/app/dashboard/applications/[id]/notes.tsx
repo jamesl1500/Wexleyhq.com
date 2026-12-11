@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { useToast } from "@/components/dashboard/toast";
 import { Avatar, buttonClass } from "@/components/dashboard/ui";
 import { cx } from "@/components/marketing/ui";
 import { timeAgo } from "@/lib/dashboard/format";
@@ -29,6 +30,7 @@ export function Notes({
   canDeleteAny: boolean;
   now: string;
 }) {
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
   const {
@@ -45,7 +47,10 @@ export function Notes({
     const res = await addNote({ applicationId, body });
     if (applyServerErrors(res.fieldErrors, setFieldError)) return;
     if (res.error) setError(res.error);
-    else reset();
+    else {
+      reset();
+      toast.show({ message: "Note added" });
+    }
   });
 
   return (
@@ -63,13 +68,20 @@ export function Notes({
             "block w-full rounded-lg border bg-white px-3 py-2 text-sm leading-6 text-stone-900 shadow-sm outline-none placeholder:text-stone-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-100",
             errors.body ? "border-rose-400" : "border-stone-300",
           )}
+          onKeyDown={(e) => {
+            // Cmd/Ctrl+Enter saves.
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              void onSubmit();
+            }
+          }}
           {...register("body")}
         />
         <div className="mt-2 flex items-center justify-between gap-3">
           <p className="text-xs text-rose-600" role={errors.body || error ? "alert" : undefined}>
             {errors.body?.message ?? error}
           </p>
-          <button type="submit" disabled={isSubmitting} className={buttonClass.primary}>
+          <button type="submit" disabled={isSubmitting} className={buttonClass.primary} title="Ctrl+Enter">
             {isSubmitting ? "Saving…" : "Add note"}
           </button>
         </div>
@@ -77,7 +89,7 @@ export function Notes({
 
       <ul className="mt-5 space-y-4">
         {notes.map((n) => (
-          <li key={n.id} className="flex gap-3">
+          <li key={n.id} className="flex animate-fade-up gap-3">
             <Avatar name={n.authorName} className="size-7 text-[0.6875rem]" />
             <div className="min-w-0 flex-1">
               <p className="flex items-baseline justify-between gap-2 text-xs text-stone-500">
@@ -94,6 +106,7 @@ export function Notes({
                       startDelete(async () => {
                         const res = await deleteNote(n.id);
                         if (res.error) setError(res.error);
+                        else toast.show({ message: "Note deleted", tone: "info" });
                       });
                     }}
                   >

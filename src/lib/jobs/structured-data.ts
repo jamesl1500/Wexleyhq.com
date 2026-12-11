@@ -23,7 +23,8 @@ export function excerpt(text: string, max = 155): string {
  */
 export function jobPostingLd(job: PublicJob, org: PublicOrg): JsonLdObject {
   const remote = job.remote_type === "remote";
-  const hasSalary = job.salary_min !== null || job.salary_max !== null;
+  // Hidden salaries stay out of the structured data too.
+  const hasSalary = org.showSalary && (job.salary_min !== null || job.salary_max !== null);
 
   return {
     "@context": "https://schema.org",
@@ -39,7 +40,7 @@ export function jobPostingLd(job: PublicJob, org: PublicOrg): JsonLdObject {
     url: absoluteUrl(`/jobs/${org.slug}/${job.slug}`),
     directApply: true,
     identifier: { "@type": "PropertyValue", name: org.name, value: job.id },
-    hiringOrganization: { "@type": "Organization", name: org.name, sameAs: absoluteUrl(`/jobs/${org.slug}`) },
+    hiringOrganization: { "@type": "Organization", name: org.name, sameAs: org.branding.website ?? absoluteUrl(`/jobs/${org.slug}`) },
     ...(job.employment_type ? { employmentType: EMPLOYMENT_TYPES[job.employment_type] } : {}),
     ...(remote ? { jobLocationType: "TELECOMMUTE" } : {}),
     ...(job.location

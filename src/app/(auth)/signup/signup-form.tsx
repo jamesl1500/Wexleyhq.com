@@ -10,7 +10,7 @@ import { applyServerErrors } from "@/lib/hooks/use-server-errors";
 import { resendConfirmation, signUp } from "../actions";
 import { CheckInbox } from "../check-inbox";
 
-const PLAN_LABELS: Record<string, string> = { starter: "Starter", growth: "Growth", enterprise: "Enterprise" };
+const PLAN_LABELS: Record<string, string> = { starter: "Starter", essentials: "Essentials", growth: "Growth", enterprise: "Enterprise" };
 
 export function SignupForm() {
   const [formError, setFormError] = useState<string | null>(null);
@@ -51,7 +51,7 @@ export function SignupForm() {
       {plan && PLAN_LABELS[plan] && (
         <Alert tone="info">
           You&apos;re starting on the <strong>{PLAN_LABELS[plan]}</strong>
-          {plan === "growth" ? " plan with a 14-day trial" : " plan"}. You can change plans anytime.
+          {plan === "growth" || plan === "essentials" ? " plan with a 14-day trial" : " plan"}. You can change plans anytime.
         </Alert>
       )}
       {isInvite && (

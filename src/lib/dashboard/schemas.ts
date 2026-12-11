@@ -120,12 +120,71 @@ export const noteSchema = z.object({
   body: z.string().trim().min(1, "Write a note first").max(5000, "Use 5,000 characters or fewer"),
 });
 
-export const memberRoleSchema = z.object({ userId: z.uuid(), role: z.enum(ASSIGNABLE_ROLES) });
+// ---------------------------------------------------------------------------
+// Interviews and scorecards
+// ---------------------------------------------------------------------------
 
-export const orgSettingsSchema = z.object({
-  name: z.string().trim().min(1, "Enter your company's name").max(120, "Use 120 characters or fewer"),
+export const INTERVIEW_DURATIONS = [15, 30, 45, 60, 90, 120] as const;
+
+export const interviewSchema = z.object({
+  applicationId: z.uuid(),
+  title: z.string().trim().min(1, "Name the interview").max(120, "Use 120 characters or fewer"),
+  /** An ISO timestamp, converted from the browser's local time before sending. */
+  scheduledAt: z.iso.datetime({ offset: true, message: "Pick a date and time" }),
+  durationMinutes: z.coerce.number().int().min(5).max(600),
+  interviewerIds: z.array(z.uuid()).min(1, "Choose at least one interviewer").max(10, "Up to 10 interviewers"),
+  meetingUrl: z
+    .string()
+    .trim()
+    .max(500, "Use 500 characters or fewer")
+    .transform((v) => v || null)
+    .refine((v) => v === null || safeExternalUrl(v) !== null, "Enter a full link, like https://meet.google.com/…")
+    .transform((v) => (v === null ? null : safeExternalUrl(v))),
 });
-export type OrgSettingsInput = z.input<typeof orgSettingsSchema>;
+export type InterviewInput = z.input<typeof interviewSchema>;
+
+export const RECOMMENDATIONS = [
+  { value: "strong_no", label: "Strong no", short: "Strong no" },
+  { value: "no", label: "No", short: "No" },
+  { value: "yes", label: "Yes", short: "Yes" },
+  { value: "strong_yes", label: "Strong yes", short: "Strong yes" },
+] as const;
+export type Recommendation = (typeof RECOMMENDATIONS)[number]["value"];
+
+/** What every scorecard rates, 1 (poor) to 4 (excellent). */
+export const SCORECARD_CRITERIA = [
+  { key: "skills", label: "Role skills", hint: "Depth in the skills this job needs" },
+  { key: "problem_solving", label: "Problem solving", hint: "Breaks problems down, reasons out loud" },
+  { key: "communication", label: "Communication", hint: "Clear, concise, listens well" },
+  { key: "collaboration", label: "Collaboration", hint: "Would make the team better" },
+] as const;
+export type CriterionKey = (typeof SCORECARD_CRITERIA)[number]["key"];
+
+const rating = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
+
+export const scorecardSchema = z.object({
+  interviewId: z.uuid(),
+  ratings: z.object(
+    Object.fromEntries(SCORECARD_CRITERIA.map((c) => [c.key, rating])) as Record<CriterionKey, typeof rating>,
+  ),
+  recommendation: z.enum(RECOMMENDATIONS.map((r) => r.value) as [Recommendation, ...Recommendation[]], {
+    message: "Choose a recommendation",
+  }),
+  notes: z.string().trim().max(5000, "Use 5,000 characters or fewer"),
+});
+export type ScorecardInput = z.input<typeof scorecardSchema>;
+
+/** Average of the criteria that were rated (0 means "not rated"), or null. */
+export function averageRating(ratings: unknown): number | null {
+  if (!ratings || typeof ratings !== "object") return null;
+  const values = Object.values(ratings as Record<string, unknown>).filter(
+    (v): v is number => typeof v === "number" && v >= 1 && v <= 4,
+  );
+  if (values.length === 0) return null;
+  return Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10;
+}
+
+export const memberRoleSchema =z.object({ userId: z.uuid(), role: z.enum(ASSIGNABLE_ROLES) });
 
 // ---------------------------------------------------------------------------
 // Helpers

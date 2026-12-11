@@ -12,7 +12,7 @@ export type SolutionPage = {
   hero: MockupKey;
   pains: { title: string; body: string }[];
   outcomes: { title: string; body: string; points: string[]; mockup: MockupKey }[];
-  recommendedPlan: "starter" | "growth" | "enterprise";
+  recommendedPlan: "starter" | "essentials" | "growth" | "enterprise";
   faqs: Faq[];
 };
 
@@ -66,7 +66,7 @@ export const solutions: SolutionPage[] = [
     faqs: [
       {
         q: "Is Wexley free for startups?",
-        a: "The Starter plan is free for your first open role, with resume autofill and a careers page included. Upgrade to Growth when you're hiring across more roles.",
+        a: "The Starter plan is free for your first open role, with resume autofill and a careers page included. Move to Essentials when you have a few roles open, or Growth when you need unlimited jobs and seats.",
       },
       {
         q: "How long does setup take?",

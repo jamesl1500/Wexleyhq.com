@@ -17,7 +17,7 @@ import { breadcrumbLd, faqLd, pageMetadata, softwareLd, type Faq } from "@/lib/m
 export const metadata = pageMetadata({
   title: "Pricing: Free ATS for Your First Role, Simple Plans to Scale",
   description:
-    "Wexley pricing: Starter is free for one open role with resume autofill and a careers page. Growth adds unlimited jobs, team roles and scorecards. Enterprise adds a custom domain, a security review and volume pricing.",
+    "Wexley pricing: Starter is free for one open role with resume autofill and a careers page. Essentials covers small teams with 5 open jobs, team roles and scorecards. Growth makes jobs and seats unlimited. Enterprise adds a custom domain, a security review and volume pricing.",
   path: "/pricing",
 });
 
@@ -29,8 +29,8 @@ const faqs: Faq[] = [
     a: "Yes. Starter is free for one open job at a time, with your careers page, resume autofill and the default pipeline included. No credit card is required.",
   },
   {
-    q: "How does the Growth trial work?",
-    a: "You get 14 days of Growth with every feature unlocked. If you don't upgrade, your workspace moves to Starter and nothing is deleted.",
+    q: "How does the free trial work?",
+    a: "Essentials and Growth both start with a 14-day free trial. You add a card at the start and aren't charged until the trial ends; cancel before then and your workspace moves to Starter with nothing deleted.",
   },
   {
     q: "Do you charge per application or per resume parsed?",
@@ -87,12 +87,12 @@ export default function PricingPage() {
         </Container>
 
         <Container className="pb-24">
-          <div className="grid gap-6 lg:grid-cols-3">
+          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
             {plans.map((plan) => (
               <div
                 key={plan.id}
                 className={cx(
-                  "relative flex flex-col rounded-3xl bg-white p-8",
+                  "relative flex flex-col rounded-3xl bg-white p-7",
                   plan.highlighted ? "shadow-xl shadow-brand-900/10 ring-2 ring-brand-600" : "ring-1 ring-stone-200",
                 )}
               >
@@ -107,6 +107,7 @@ export default function PricingPage() {
                   <span className="text-4xl font-semibold tracking-tight text-stone-950">{plan.price}</span>
                   <span className="text-sm text-stone-500">{plan.priceNote}</span>
                 </p>
+                {plan.monthly && <p className="mt-1 text-sm text-stone-500">{plan.monthly}</p>}
                 <ButtonLink
                   href={plan.cta.href}
                   variant={plan.highlighted ? "primary" : "secondary"}
@@ -142,14 +143,14 @@ export default function PricingPage() {
             Compare plans
           </h2>
           <div className="mt-10 overflow-x-auto">
-            <table className="w-full min-w-[40rem] text-left">
+            <table className="w-full min-w-[48rem] text-left">
               <thead className="sticky top-16 bg-white">
                 <tr className="border-b border-stone-200">
                   <th scope="col" className="py-4 pr-4 text-sm font-medium text-stone-500">
                     <span className="sr-only">Feature</span>
                   </th>
                   {plans.map((p) => (
-                    <th key={p.id} scope="col" className="w-1/5 py-4 text-center text-sm font-semibold text-stone-950">
+                    <th key={p.id} scope="col" className="w-1/6 py-4 text-center text-sm font-semibold text-stone-950">
                       {p.name}
                     </th>
                   ))}
@@ -158,7 +159,7 @@ export default function PricingPage() {
               {comparison.map((section) => (
                 <tbody key={section.group}>
                   <tr>
-                    <th colSpan={4} scope="colgroup" className="pt-10 pb-3 text-sm font-semibold text-brand-700">
+                    <th colSpan={plans.length + 1} scope="colgroup" className="pt-10 pb-3 text-sm font-semibold text-brand-700">
                       {section.group}
                     </th>
                   </tr>

@@ -78,7 +78,7 @@ export async function signUp(input: unknown, ctx: AuthContext = {}): Promise<Aut
   if (!parsed.success) return { fieldErrors: toFieldErrors(parsed.error) };
 
   const next = safeNext(ctx.next, "/onboarding");
-  const plan = ctx.plan && ["starter", "growth", "enterprise"].includes(ctx.plan) ? ctx.plan : null;
+  const plan = ctx.plan && ["starter", "essentials", "growth", "enterprise"].includes(ctx.plan) ? ctx.plan : null;
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({

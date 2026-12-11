@@ -32,6 +32,8 @@ export const state = {
   memberships: [] as { orgId: string; orgName: string; orgSlug: string; role: Role }[],
   cookies: new Map<string, string>(),
   setCookie: vi.fn(),
+  deleteCookie: vi.fn(),
+  updateUser: vi.fn(),
   headers: new Headers({ origin: "https://app.test" }),
   db: createQueryMock(),
   rpc: vi.fn(),
@@ -48,6 +50,8 @@ export function resetState() {
   asRole("recruiter");
   state.cookies = new Map();
   state.setCookie.mockReset();
+  state.deleteCookie.mockReset();
+  state.updateUser.mockReset().mockResolvedValue({ data: {}, error: null });
   state.headers = new Headers({ origin: "https://app.test" });
   state.db = createQueryMock();
   state.rpc.mockReset().mockResolvedValue({ data: null, error: null });
@@ -69,6 +73,7 @@ export const mocks = {
     cookies: async () => ({
       get: (name: string) => (state.cookies.has(name) ? { name, value: state.cookies.get(name)! } : undefined),
       set: state.setCookie,
+      delete: state.deleteCookie,
     }),
     headers: async () => state.headers,
   }),
@@ -86,6 +91,7 @@ export const mocks = {
       from: (table: string) => state.db.from(table),
       rpc: (...args: unknown[]) => state.rpc(...args),
       storage: { from: () => state.storage },
+      auth: { updateUser: (...args: unknown[]) => state.updateUser(...args) },
     }),
   }),
 };

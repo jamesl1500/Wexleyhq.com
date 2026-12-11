@@ -1,48 +1,74 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Card, PageHeader, Skeleton } from "@/components/dashboard/ui";
-import { appOrigin } from "@/lib/auth/create-invites";
-import { requireRole } from "@/lib/dashboard/context";
-import { getOrgSettings } from "@/lib/dashboard/queries";
-import { SettingsForm } from "./settings-form";
+import { Card, Skeleton } from "@/components/dashboard/ui";
+import { HIRING_ROLES } from "@/lib/auth/onboarding";
+import { getDashboardContext } from "@/lib/dashboard/context";
+import { ROLE_LABELS } from "@/lib/dashboard/permissions";
+import { LeaveWorkspace, ProfileForm } from "./profile-form";
 
 export const metadata = { title: "Settings" };
 
-export default function SettingsPage() {
+export default function ProfileSettingsPage() {
   return (
-    <>
-      <PageHeader title="Settings" description="Workspace details." />
-      <Suspense fallback={<Skeleton className="h-64 rounded-xl" />}>
-        <Settings />
-      </Suspense>
-    </>
+    <Suspense fallback={<Skeleton className="h-96 max-w-2xl rounded-xl" />}>
+      <Profile />
+    </Suspense>
   );
 }
 
-async function Settings() {
-  const { org } = await requireRole("admin", "/dashboard/settings");
-  const settings = await getOrgSettings(org.orgId);
-  if (!settings) notFound();
-  const careersUrl = `${await appOrigin()}/jobs/${settings.slug}`;
+const SHORTCUTS: { keys: string[]; label: string }[] = [
+  { keys: ["⌘", "K"], label: "Search candidates and jobs, run commands" },
+  { keys: ["/"], label: "Open search" },
+  { keys: ["g", "o"], label: "Go to Overview" },
+  { keys: ["g", "j"], label: "Go to Jobs" },
+  { keys: ["g", "c"], label: "Go to Candidates" },
+  { keys: ["g", "i"], label: "Go to Interviews" },
+  { keys: ["j", "k"], label: "Next / previous candidate (on a candidate)" },
+  { keys: ["Ctrl", "Enter"], label: "Save a note" },
+];
+
+async function Profile() {
+  const { user, org } = await getDashboardContext("/dashboard/settings");
+  const hiringRole = HIRING_ROLES.some((r) => r.value === user.hiringRole) ? user.hiringRole! : "";
 
   return (
     <div className="max-w-2xl space-y-6">
-      <Card className="p-5">
-        <h2 className="mb-4 text-sm font-semibold text-stone-950">Workspace</h2>
-        <SettingsForm name={settings.name} />
+      <Card className="animate-fade-up p-6">
+        <h2 className="text-sm font-semibold text-stone-950">Your profile</h2>
+        <p className="mt-1 text-sm text-stone-600">How you appear to teammates on notes, scorecards and the activity feed.</p>
+        <div className="mt-5">
+          <ProfileForm fullName={user.fullName ?? ""} hiringRole={hiringRole} email={user.email} />
+        </div>
       </Card>
-      <Card className="p-5">
-        <h2 className="text-sm font-semibold text-stone-950">Careers page</h2>
-        <p className="mt-1 text-sm text-stone-600">Every open job is listed here automatically.</p>
-        <Link href={`/jobs/${settings.slug}`} target="_blank" className="mt-3 inline-block font-mono text-sm break-all text-brand-700 hover:underline">
-          {careersUrl} ↗
-        </Link>
-        <p className="mt-3 text-xs text-stone-500">To change this address, contact support so existing links can be redirected.</p>
+
+      <Card className="animate-fade-up p-6 [animation-delay:60ms]">
+        <h2 className="text-sm font-semibold text-stone-950">Keyboard shortcuts</h2>
+        <dl className="mt-4 grid gap-x-6 gap-y-2.5 text-sm sm:grid-cols-2">
+          {SHORTCUTS.map((s) => (
+            <div key={s.label} className="flex items-center justify-between gap-3 sm:justify-start">
+              <dt className="flex shrink-0 gap-1">
+                {s.keys.map((k) => (
+                  <kbd key={k} className="min-w-6 rounded-md border border-stone-200 bg-stone-50 px-1.5 py-0.5 text-center text-xs font-medium text-stone-700 shadow-[0_1px_0_var(--color-stone-200)]">
+                    {k}
+                  </kbd>
+                ))}
+              </dt>
+              <dd className="text-stone-600">{s.label}</dd>
+            </div>
+          ))}
+        </dl>
       </Card>
-      <Card className="p-5">
-        <h2 className="text-sm font-semibold text-stone-950">Plan</h2>
-        <p className="mt-1 text-sm text-stone-600 capitalize">{settings.plan}</p>
+
+      <Card className="animate-fade-up p-6 [animation-delay:120ms]">
+        <h2 className="text-sm font-semibold text-stone-950">Workspace membership</h2>
+        <p className="mt-1 text-sm text-stone-600">
+          Your role at <span className="font-medium text-stone-900">{org.orgName}</span>:{" "}
+          <span className="font-medium text-stone-900">{ROLE_LABELS[org.role]}</span>
+        </p>
+        {org.role === "owner" ? (
+          <p className="mt-3 text-sm text-stone-500">Owners can&apos;t leave their workspace.</p>
+        ) : (
+          <LeaveWorkspace orgName={org.orgName} />
+        )}
       </Card>
     </div>
   );

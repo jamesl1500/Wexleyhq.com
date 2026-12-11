@@ -112,6 +112,7 @@ describe("matcher", () => {
     "/_next/static/chunk.js",
     "/api/apply",
     "/api/leads",
+    "/api/stripe/webhook",
     "/robots.txt",
     "/sitemap.xml",
     "/opengraph-image",

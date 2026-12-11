@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readBranding, readWorkspaceSettings, type Branding } from "@/lib/dashboard/settings";
 import { readFormSchema, type JobFormSchema } from "./form-schema";
 
 /**
@@ -8,7 +9,7 @@ import { readFormSchema, type JobFormSchema } from "./form-schema";
  * they use the admin client and select only fields that are safe to publish.
  */
 
-export type PublicOrg = { id: string; name: string; slug: string; branding: unknown };
+export type PublicOrg = { id: string; name: string; slug: string; branding: Branding; showSalary: boolean };
 
 export type PublicJob = {
   id: string;
@@ -33,10 +34,17 @@ const JOB_COLUMNS =
 export const getPublicOrg = cache(async (orgSlug: string): Promise<PublicOrg | null> => {
   const { data } = await createAdminClient()
     .from("organizations")
-    .select("id, name, slug, branding")
+    .select("id, name, slug, branding, settings")
     .eq("slug", orgSlug)
     .maybeSingle();
-  return data;
+  if (!data) return null;
+  return {
+    id: data.id,
+    name: data.name,
+    slug: data.slug,
+    branding: readBranding(data.branding),
+    showSalary: readWorkspaceSettings(data.settings).showSalary,
+  };
 });
 
 export async function listOpenJobs(orgId: string) {

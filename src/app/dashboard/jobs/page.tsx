@@ -67,7 +67,7 @@ async function Jobs({ searchParams }: { searchParams: PageProps<"/dashboard/jobs
               href={f.value === "active" ? "/dashboard/jobs" : `/dashboard/jobs?status=${f.value}`}
               aria-current={filter === f.value ? "page" : undefined}
               className={cx(
-                "-mb-px border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap",
+                "-mb-px border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-200",
                 filter === f.value ? "border-brand-600 text-stone-950" : "border-transparent text-stone-500 hover:text-stone-800",
               )}
             >
@@ -119,11 +119,21 @@ async function Jobs({ searchParams }: { searchParams: PageProps<"/dashboard/jobs
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
-              {jobs.map((j) => (
-                <tr key={j.id} className="group relative hover:bg-stone-50">
+              {jobs.map((j, i) => (
+                <tr
+                  key={j.id}
+                  className="group relative animate-fade-up transition-colors hover:bg-brand-50/40"
+                  style={{ animationDelay: `${Math.min(i, 15) * 30}ms` }}
+                >
                   <td className="px-4 py-3 sm:px-5">
-                    <Link href={`/dashboard/jobs/${j.id}`} className="font-medium text-stone-900 after:absolute after:inset-0">
+                    <Link
+                      href={`/dashboard/jobs/${j.id}`}
+                      className="inline-flex items-center gap-1 font-medium text-stone-900 group-hover:text-brand-700 after:absolute after:inset-0"
+                    >
                       {j.title}
+                      <span aria-hidden="true" className="-translate-x-1 text-brand-500 opacity-0 transition duration-200 group-hover:translate-x-0 group-hover:opacity-100">
+                        →
+                      </span>
                     </Link>
                     <p className="mt-0.5 truncate text-xs text-stone-500">
                       {[j.department, j.location].filter(Boolean).join(" · ") || "—"}
@@ -132,7 +142,17 @@ async function Jobs({ searchParams }: { searchParams: PageProps<"/dashboard/jobs
                   <td className="hidden px-4 py-3 md:table-cell">
                     <JobStatusBadge status={j.status} />
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums">{j.active}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">
+                    <span className="inline-flex items-center gap-2">
+                      <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-stone-100 xl:block" aria-hidden="true">
+                        <span
+                          className="block h-full origin-left animate-grow-x rounded-full bg-brand-400"
+                          style={{ width: `${j.total ? Math.max(4, (j.active / j.total) * 100) : 0}%` }}
+                        />
+                      </span>
+                      {j.active}
+                    </span>
+                  </td>
                   <td className="hidden px-4 py-3 text-right tabular-nums sm:table-cell">
                     {j.new_this_week > 0 ? <span className="font-medium text-brand-700">+{j.new_this_week}</span> : "0"}
                   </td>

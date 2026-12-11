@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
 import { AiBadge, Card, PageHeader, Skeleton, StageBadge, buttonClass } from "@/components/dashboard/ui";
+import { cx } from "@/components/marketing/ui";
 import { parsedResumeSchema } from "@/lib/resume/schema";
 import { requireRole } from "@/lib/dashboard/context";
 import { describeEvent } from "@/lib/dashboard/events";
 import { fileSize, formatDate, timeAgo } from "@/lib/dashboard/format";
 import { canMoveCandidates, isAdmin, isStaff } from "@/lib/dashboard/permissions";
-import { getApplication } from "@/lib/dashboard/queries";
+import { getApplication, getOrgSettings, getTeamOptions } from "@/lib/dashboard/queries";
 import { safeExternalUrl } from "@/lib/dashboard/schemas";
+import { CandidateNav, CopyButton } from "./candidate-nav";
+import { InterviewsPanel } from "./interviews";
 import { Notes } from "./notes";
 import { StageControl } from "./stage-control";
 
@@ -23,6 +26,14 @@ export default function ApplicationPage({ params }: PageProps<"/dashboard/applic
   );
 }
 
+const EVENT_DOT: Record<string, string> = {
+  "application.submitted": "bg-sky-400",
+  stage_changed: "bg-brand-500",
+  "interview.scheduled": "bg-violet-500",
+  "interview.cancelled": "bg-stone-400",
+  "scorecard.submitted": "bg-emerald-500",
+};
+
 const LINK_LABELS: Record<string, string> = { linkedin: "LinkedIn", github: "GitHub", portfolio: "Portfolio" };
 
 async function Application({ params }: { params: PageProps<"/dashboard/applications/[id]">["params"] }) {
@@ -30,7 +41,12 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
   if (!z.uuid().safeParse(id).success) notFound();
   // Members may open it; RLS only returns it to staff and assigned interviewers.
   const { user, org } = await requireRole("member", `/dashboard/applications/${id}`);
-  const app = await getApplication(org.orgId, id);
+  const staff = isStaff(org.role);
+  const [app, team, settings] = await Promise.all([
+    getApplication(org.orgId, id),
+    staff ? getTeamOptions(org.orgId) : Promise.resolve([]),
+    staff ? getOrgSettings(org.orgId) : Promise.resolve(null),
+  ]);
   if (!app) notFound();
 
   const candidate = app.candidates;
@@ -44,7 +60,6 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
   const parsed = resume?.parsed ? parsedResumeSchema.partial().safeParse(resume.parsed) : null;
   const profile = parsed?.success ? parsed.data : null;
   const now = new Date();
-  const staff = isStaff(org.role);
 
   return (
     <>
@@ -63,7 +78,15 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
           </>
         }
         actions={
-          canMoveCandidates(org.role) && <StageControl applicationId={app.id} currentStageId={app.stage_id} stages={app.stages} />
+          <div className="flex flex-wrap items-start gap-3">
+            {canMoveCandidates(org.role) && <StageControl applicationId={app.id} currentStageId={app.stage_id} stages={app.stages} />}
+            {staff && (
+              <CandidateNav
+                previous={app.previous ? { id: app.previous.id, name: app.previous.candidates?.full_name ?? "Candidate" } : null}
+                next={app.next ? { id: app.next.id, name: app.next.candidates?.full_name ?? "Candidate" } : null}
+              />
+            )}
+          </div>
         }
       />
 
@@ -75,14 +98,17 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
 
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="min-w-0 space-y-6">
-          <Card className="p-5">
+          <Card className="animate-fade-up p-5">
             <h2 className="text-sm font-semibold text-stone-950">Contact</h2>
             <dl className="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
               <Detail label="Email" ai={prefilled.has("email")}>
                 {candidate?.email && (
-                  <a href={`mailto:${candidate.email}`} className="text-brand-700 hover:underline">
-                    {candidate.email}
-                  </a>
+                  <span className="inline-flex max-w-full items-center">
+                    <a href={`mailto:${candidate.email}`} className="truncate text-brand-700 hover:underline">
+                      {candidate.email}
+                    </a>
+                    <CopyButton value={candidate.email} label="Copy email" />
+                  </span>
                 )}
               </Detail>
               <Detail label="Phone" ai={prefilled.has("phone")}>
@@ -202,7 +228,20 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
         </div>
 
         <div className="space-y-6">
-          <Card className="p-5">
+          <Card className="animate-fade-up p-5">
+            <InterviewsPanel
+              applicationId={app.id}
+              candidateName={candidate?.full_name ?? "this candidate"}
+              interviews={app.interviews}
+              team={team}
+              canSchedule={staff}
+              currentUserId={user.id}
+              now={now.toISOString()}
+              defaultDuration={settings?.settings.defaultInterviewMinutes}
+            />
+          </Card>
+
+          <Card className="animate-fade-up p-5 [animation-delay:60ms]">
             <h2 className="mb-3 text-sm font-semibold text-stone-950">Notes</h2>
             <Notes
               applicationId={app.id}
@@ -213,12 +252,15 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
             />
           </Card>
 
-          <Card className="p-5">
+          <Card className="animate-fade-up p-5 [animation-delay:120ms]">
             <h2 className="text-sm font-semibold text-stone-950">Activity</h2>
-            <ol className="mt-3 space-y-3 border-l border-stone-200 pl-4">
-              {app.events.map((e) => (
-                <li key={e.id} className="relative text-sm">
-                  <span className="absolute top-1.5 -left-[1.3rem] size-2 rounded-full bg-stone-300" aria-hidden="true" />
+            <ol className="stagger mt-3 space-y-3 border-l border-stone-200 pl-4">
+              {app.events.map((e, i) => (
+                <li key={e.id} className="relative animate-fade-up text-sm" style={{ "--i": Math.min(i, 12) } as CSSProperties}>
+                  <span
+                    className={cx("absolute top-1.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-white", EVENT_DOT[e.type] ?? "bg-stone-300")}
+                    aria-hidden="true"
+                  />
                   <p className="text-stone-800">{describeEvent(e.type, e.payload as Record<string, unknown>)}</p>
                   <p className="text-xs text-stone-500">
                     {e.actorName ?? "Candidate"} · {formatDate(e.created_at, now)}

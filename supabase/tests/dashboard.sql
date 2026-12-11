@@ -25,8 +25,8 @@ begin
     (owner_b, 'owner-b-' || owner_b || '@test.invalid', 'authenticated', 'authenticated');
 
   -- Fixture data, written as postgres (RLS bypassed).
-  insert into public.organizations (name, slug) values ('A', 'dash-a-' || left(replace(owner_a::text, '-', ''), 12)) returning id into org_a;
-  insert into public.organizations (name, slug) values ('B', 'dash-b-' || left(replace(owner_b::text, '-', ''), 12)) returning id into org_b;
+  insert into public.organizations (name, slug, plan) values ('A', 'dash-a-' || left(replace(owner_a::text, '-', ''), 12), 'growth') returning id into org_a;
+  insert into public.organizations (name, slug, plan) values ('B', 'dash-b-' || left(replace(owner_b::text, '-', ''), 12), 'growth') returning id into org_b;
   insert into public.org_members (org_id, user_id, role) values
     (org_a, owner_a, 'owner'), (org_a, recruiter_a, 'recruiter'), (org_a, manager_a, 'hiring_manager'),
     (org_a, interviewer_a, 'interviewer'), (org_b, owner_b, 'owner');

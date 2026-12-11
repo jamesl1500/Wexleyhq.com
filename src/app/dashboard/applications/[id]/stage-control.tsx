@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useToast } from "@/components/dashboard/toast";
 import { buttonClass, selectClass } from "@/components/dashboard/ui";
 import { cx } from "@/components/marketing/ui";
 import type { StageKind } from "@/lib/dashboard/schemas";
@@ -15,6 +16,7 @@ export function StageControl({
   currentStageId: string;
   stages: { id: string; name: string; kind: StageKind }[];
 }) {
+  const toast = useToast();
   const [stageId, setStageId] = useState(currentStageId);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -27,8 +29,13 @@ export function StageControl({
     setError(null);
     startTransition(async () => {
       const res = await moveApplication({ applicationId, stageId: toStage, reason: why });
-      if (res.error) setError(res.error);
-      else setReason("");
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      setReason("");
+      const to = stages.find((s) => s.id === toStage);
+      toast.show({ message: to?.kind === "rejected" ? "Candidate rejected" : `Moved to ${to?.name ?? "the new stage"}` });
     });
   };
 
@@ -60,7 +67,7 @@ export function StageControl({
         )}
       </div>
       {target?.kind === "rejected" && changed && (
-        <div>
+        <div className="animate-fade-up">
           <label htmlFor="reason" className="text-sm font-medium text-stone-800">
             Reason <span className="font-normal text-stone-500">(internal, optional)</span>
           </label>

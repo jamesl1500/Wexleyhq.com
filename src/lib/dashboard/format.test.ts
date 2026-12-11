@@ -61,6 +61,6 @@ describe("describeEvent", () => {
   it("copes with odd payloads and unknown types", () => {
     expect(describeEvent("stage_changed", null)).toBe("Moved to another stage");
     expect(describeEvent("stage_changed", [] as unknown as Record<string, unknown>)).toBe("Moved to another stage");
-    expect(describeEvent("interview.scheduled", {})).toBe("interview scheduled");
+    expect(describeEvent("offer.sent", {})).toBe("offer sent");
   });
 });

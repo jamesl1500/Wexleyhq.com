@@ -1,5 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
+import { planLimitMessage } from "@/lib/billing/plans";
 import { site } from "@/lib/marketing/site";
 import { createClient } from "@/lib/supabase/server";
 import type { InviteRole } from "./onboarding";
@@ -49,6 +50,8 @@ export async function createInvites(
     .insert(rows.map((r) => ({ org_id: orgId, email: r.email, role: r.role, invited_by: inviterId })))
     .select("email, role, token");
   if (error || !data) {
+    const limit = planLimitMessage(error, "seats");
+    if (limit) return { error: limit };
     console.error("invite insert failed", error);
     return { error: "We couldn't create those invitations. Please try again." };
   }

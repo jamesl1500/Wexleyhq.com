@@ -42,7 +42,7 @@ export function createQueryMock(results: Record<string, Result | Result[]> = {})
       return { data: null, error: null, ...next };
     };
     const builder: Record<string, unknown> = {};
-    for (const op of ["select", "insert", "update", "delete", "upsert", "eq", "neq", "is", "in", "or", "not", "gt", "order", "limit", "range"]) {
+    for (const op of ["select", "insert", "update", "delete", "upsert", "eq", "neq", "is", "in", "or", "not", "gt", "gte", "lt", "lte", "contains", "ilike", "order", "limit", "range"]) {
       builder[op] = (...args: unknown[]) => {
         entry.ops.push([op, args]);
         return builder;

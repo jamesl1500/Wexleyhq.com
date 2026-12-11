@@ -9,7 +9,7 @@ vi.mock("next/cache", () => mocks.cache());
 vi.mock("@/lib/supabase/server", () => mocks.supabase());
 
 const { changeMemberRole, inviteMember, removeMember, revokeInvite } = await import("./team");
-const { switchWorkspace, updateWorkspace } = await import("./workspace");
+const { leaveWorkspace, switchWorkspace, updateProfile, updateWorkspaceSettings } = await import("./workspace");
 const INVITE = "83e302c6-94a5-46d7-a123-8e9fa0b1c2d3";
 
 beforeEach(() => {
@@ -123,16 +123,77 @@ describe("workspace", () => {
     expect(state.setCookie).not.toHaveBeenCalled();
   });
 
-  it("renames the workspace (admins only)", async () => {
+  it("saves workspace settings (admins only)", async () => {
     state.db = createQueryMock({ organizations: { data: [{ id: ORG_A }] } });
-    expect(await updateWorkspace({ name: "  Harbor Labs " })).toEqual({ saved: true });
+    const input = {
+      name: "  Harbor Labs ",
+      website: "harbor.dev",
+      intro: " We build boats. ",
+      accent: "teal",
+      showSalary: false,
+      defaultInterviewMinutes: "60",
+    };
+    expect(await updateWorkspaceSettings(input)).toEqual({ saved: true });
     expect(state.db.calls[0].ops).toEqual([
-      ["update", [{ name: "Harbor Labs" }]],
+      [
+        "update",
+        [
+          {
+            name: "Harbor Labs",
+            branding: { accent: "teal", intro: "We build boats.", website: "https://harbor.dev/" },
+            settings: { show_salary: false, default_interview_minutes: 60 },
+          },
+        ],
+      ],
       ["eq", ["id", ORG_A]],
       ["select", ["id"]],
     ]);
 
     asRole("recruiter");
-    expect(await updateWorkspace({ name: "Pwned" })).toEqual({ error: "You don't have permission to do that." });
+    expect(await updateWorkspaceSettings({ ...input, name: "Pwned" })).toEqual({ error: "You don't have permission to do that." });
+  });
+
+  it("rejects unsafe links and unknown settings", async () => {
+    const res = await updateWorkspaceSettings({
+      name: "Harbor",
+      website: "javascript:alert(1)",
+      intro: "",
+      accent: "neon",
+      showSalary: true,
+      defaultInterviewMinutes: "7",
+    });
+    expect(Object.keys(res.fieldErrors ?? {}).sort()).toEqual(["accent", "defaultInterviewMinutes", "website"]);
+    expect(state.db.calls).toHaveLength(0);
+  });
+});
+
+describe("profile", () => {
+  it("updates your name and hiring role (any member)", async () => {
+    asRole("interviewer");
+    state.db = createQueryMock({ profiles: { data: null } });
+    expect(await updateProfile({ fullName: " Ada King ", hiringRole: "hiring_manager" })).toEqual({ saved: true });
+    expect(state.db.calls[0].ops).toEqual([
+      ["update", [{ full_name: "Ada King" }]],
+      ["eq", ["id", USER]],
+    ]);
+    expect(state.updateUser).toHaveBeenCalledWith({ data: { full_name: "Ada King", hiring_role: "hiring_manager" } });
+  });
+});
+
+describe("leaveWorkspace", () => {
+  it("leaves and clears the active workspace", async () => {
+    asRole("recruiter");
+    expect(await redirectOf(leaveWorkspace())).toBe("/onboarding");
+    expect(state.rpc).toHaveBeenCalledWith("leave_organization", { p_org: ORG_A });
+    expect(state.deleteCookie).toHaveBeenCalledWith("wexley_org");
+
+    asRole("recruiter", [{ orgId: ORG_B, orgName: "B", orgSlug: "b", role: "admin" }]);
+    expect(await redirectOf(leaveWorkspace())).toBe("/dashboard");
+  });
+
+  it("won't let the owner leave", async () => {
+    asRole("owner");
+    expect(await leaveWorkspace()).toEqual({ error: "Owners can't leave their workspace." });
+    expect(state.rpc).not.toHaveBeenCalled();
   });
 });

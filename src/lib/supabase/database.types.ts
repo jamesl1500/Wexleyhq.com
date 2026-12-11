@@ -15,6 +15,57 @@ export type Database = {
   }
   public: {
     Tables: {
+      billing_accounts: {
+        Row: {
+          billing_interval: string | null
+          cancel_at_period_end: boolean
+          created_at: string
+          current_period_end: string | null
+          has_subscribed: boolean
+          org_id: string
+          price_id: string | null
+          status: string | null
+          stripe_customer_id: string
+          stripe_subscription_id: string | null
+          trial_end: string | null
+          updated_at: string
+        }
+        Insert: {
+          billing_interval?: string | null
+          cancel_at_period_end?: boolean
+          created_at?: string
+          current_period_end?: string | null
+          has_subscribed?: boolean
+          org_id: string
+          price_id?: string | null
+          status?: string | null
+          stripe_customer_id: string
+          stripe_subscription_id?: string | null
+          trial_end?: string | null
+          updated_at?: string
+        }
+        Update: {
+          billing_interval?: string | null
+          cancel_at_period_end?: boolean
+          created_at?: string
+          current_period_end?: string | null
+          has_subscribed?: boolean
+          org_id?: string
+          price_id?: string | null
+          status?: string | null
+          stripe_customer_id?: string
+          stripe_subscription_id?: string | null
+          trial_end?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      stripe_events: {
+        Row: { id: string; org_id: string | null; received_at: string; summary: NonNullable<Json>; type: string }
+        Insert: { id: string; org_id?: string | null; received_at?: string; summary?: NonNullable<Json>; type: string }
+        Update: { id?: string; org_id?: string | null; received_at?: string; summary?: NonNullable<Json>; type?: string }
+        Relationships: []
+      }
       application_events: {
         Row: {
           actor_id: string | null
@@ -489,6 +540,7 @@ export type Database = {
           id: string
           name: string
           plan: string
+          settings: NonNullable<Json>
           slug: string
           updated_at: string
         }
@@ -499,6 +551,7 @@ export type Database = {
           id?: string
           name: string
           plan?: string
+          settings?: NonNullable<Json>
           slug: string
           updated_at?: string
         }
@@ -509,6 +562,7 @@ export type Database = {
           id?: string
           name?: string
           plan?: string
+          settings?: NonNullable<Json>
           slug?: string
           updated_at?: string
         }
@@ -695,8 +749,35 @@ export type Database = {
         Args: { p_token: string }
         Returns: string
       }
+      cancel_interview: {
+        Args: { p_interview: string }
+        Returns: undefined
+      }
       create_organization: {
         Args: { p_name: string; p_slug: string }
+        Returns: string
+      }
+      leave_organization: {
+        Args: { p_org: string }
+        Returns: undefined
+      }
+      org_usage: {
+        Args: { p_org: string }
+        Returns: { open_jobs: number; seats_used: number; max_open_jobs: number | null; max_seats: number | null }[]
+      }
+      org_insights: {
+        Args: { p_org: string }
+        Returns: Json
+      }
+      schedule_interview: {
+        Args: {
+          p_application: string
+          p_title: string
+          p_scheduled_at: string
+          p_duration: number
+          p_interviewers: string[]
+          p_meeting_url?: string | null
+        }
         Returns: string
       }
       job_summaries: {
