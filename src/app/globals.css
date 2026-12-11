@@ -215,3 +215,21 @@ body {
     font-style: italic;
   }
 }
+
+/*
+ * Tailwind v4 leaves buttons with the default arrow cursor. Anything clickable
+ * gets the pointer; disabled controls keep the default.
+ */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  input[type="button"]:not(:disabled),
+  input[type="submit"]:not(:disabled),
+  input[type="reset"]:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label:has(> input[type="radio"]:not(:disabled)),
+  label:has(> input[type="checkbox"]:not(:disabled)) {
+    cursor: pointer;
+  }
+}

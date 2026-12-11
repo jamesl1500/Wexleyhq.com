@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import type { Database } from "./database.types";
 
 /**
@@ -8,6 +9,10 @@ import type { Database } from "./database.types";
  * acting as the signed-in user. RLS applies.
  */
 export async function createClient() {
+  // Supabase compares the session token's expiry with Date.now() on every call.
+  // With Cache Components that clock read can't be prerendered (not even into
+  // the App Shell, where cookies are readable), so wait for the real request.
+  await connection();
   const cookieStore = await cookies();
 
   return createServerClient<Database>(

@@ -36,5 +36,9 @@ export function toJobInput(job: StoredJob): JobInput {
       aiFillable: q.ai_fillable,
       options: (q.options ?? []).join("\n"),
     })),
+    demographics: {
+      fields: job.form.demographics.fields,
+      requireResponse: job.form.demographics.require_response,
+    },
   };
 }

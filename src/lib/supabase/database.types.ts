@@ -234,6 +234,39 @@ export type Database = {
           },
         ]
       }
+      application_demographics: {
+        Row: {
+          application_id: string
+          org_id: string
+          job_id: string
+          gender: string | null
+          race_ethnicity: string | null
+          veteran_status: string | null
+          disability_status: string | null
+          created_at: string
+        }
+        Insert: {
+          application_id: string
+          org_id: string
+          job_id: string
+          gender?: string | null
+          race_ethnicity?: string | null
+          veteran_status?: string | null
+          disability_status?: string | null
+          created_at?: string
+        }
+        Update: {
+          application_id?: string
+          org_id?: string
+          job_id?: string
+          gender?: string | null
+          race_ethnicity?: string | null
+          veteran_status?: string | null
+          disability_status?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       email_outbox: {
         Row: {
           id: string
@@ -871,6 +904,18 @@ export type Database = {
       portal_withdraw: {
         Args: { p_application: string; p_reason?: string | null }
         Returns: undefined
+      }
+      record_application_demographics: {
+        Args: { p_application: string; p_values: Json }
+        Returns: undefined
+      }
+      demographics_summary: {
+        Args: { p_org: string; p_job?: string | null }
+        Returns: Json
+      }
+      is_org_member_email: {
+        Args: { p_org: string; p_email: string }
+        Returns: boolean
       }
       portal_update_application: {
         Args: {

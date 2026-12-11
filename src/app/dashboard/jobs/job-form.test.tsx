@@ -44,6 +44,35 @@ describe("JobForm", () => {
     });
   });
 
+  it("adds common legal questions once, and saves self-identification settings", async () => {
+    const { user, action } = setup();
+    await user.type(screen.getByLabelText("Job title"), "Designer");
+    await user.click(screen.getByRole("button", { name: "+ Work authorization" }));
+    expect((screen.getByRole("button", { name: "✓ Work authorization" }) as HTMLButtonElement).disabled).toBe(true);
+
+    const requireResponse = screen.getByLabelText(/Require a response/) as HTMLInputElement;
+    expect(requireResponse.disabled).toBe(true);
+    await user.click(screen.getByLabelText("Gender"));
+    await user.click(screen.getByLabelText("Disability status"));
+    expect(requireResponse.disabled).toBe(false);
+    await user.click(requireResponse);
+
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+    const sent = action.mock.calls[0][0];
+    expect(sent.questions).toEqual([
+      {
+        id: "",
+        label: "Are you legally authorized to work in the country where this job is located?",
+        type: "yes_no",
+        required: true,
+        aiFillable: false,
+        options: "",
+      },
+    ]);
+    expect(sent.demographics).toEqual({ fields: ["gender", "disability_status"], requireResponse: true });
+  });
+
   it("reorders and removes questions", async () => {
     const { user } = setup();
     await user.click(screen.getByRole("button", { name: "+ Add question" }));

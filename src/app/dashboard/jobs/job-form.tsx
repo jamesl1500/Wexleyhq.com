@@ -17,6 +17,7 @@ import {
   type JobOutput,
 } from "@/lib/dashboard/schemas";
 import { applyServerErrors } from "@/lib/hooks/use-server-errors";
+import { DEMOGRAPHIC_FIELDS, DEMOGRAPHIC_QUESTIONS } from "@/lib/jobs/demographics";
 import type { JobActionResult } from "../actions/jobs";
 
 export const blankQuestion: JobInput["questions"][number] = {
@@ -27,6 +28,43 @@ export const blankQuestion: JobInput["questions"][number] = {
   aiFillable: true,
   options: "",
 };
+
+type Question = JobInput["questions"][number];
+
+/**
+ * Common screening questions that are lawful to ask and often required in
+ * practice. They're ordinary questions: visible to the team, editable, removable.
+ * AI never answers them from a resume.
+ */
+export const LEGAL_PRESETS: { key: string; button: string; question: Question }[] = [
+  {
+    key: "work_authorization",
+    button: "Work authorization",
+    question: {
+      ...blankQuestion,
+      label: "Are you legally authorized to work in the country where this job is located?",
+      type: "yes_no",
+      required: true,
+      aiFillable: false,
+    },
+  },
+  {
+    key: "sponsorship",
+    button: "Visa sponsorship",
+    question: {
+      ...blankQuestion,
+      label: "Will you now or in the future require sponsorship for employment visa status?",
+      type: "yes_no",
+      required: true,
+      aiFillable: false,
+    },
+  },
+  {
+    key: "age",
+    button: "18 or older",
+    question: { ...blankQuestion, label: "Are you at least 18 years old?", type: "yes_no", required: true, aiFillable: false },
+  },
+];
 
 export const emptyJob: JobInput = {
   title: "",
@@ -39,6 +77,7 @@ export const emptyJob: JobInput = {
   salaryCurrency: "USD",
   description: "",
   questions: [],
+  demographics: { fields: [], requireResponse: false },
 };
 
 export function JobForm({
@@ -62,6 +101,9 @@ export function JobForm({
     formState: { errors, isSubmitting },
   } = useForm<JobInput, unknown, JobOutput>({ resolver: zodResolver(jobSchema), defaultValues });
   const { fields, append, remove, move } = useFieldArray({ control, name: "questions" });
+  const questionLabels = useWatch({ control, name: "questions" })?.map((q) => q.label.trim()) ?? [];
+  const watchedDemographics: unknown = useWatch({ control, name: "demographics.fields" });
+  const askedDemographics = Array.isArray(watchedDemographics) ? watchedDemographics : [];
 
   // Send the raw form values; the server parses them with the same schema.
   const onSubmit = handleSubmit(async () => {
@@ -150,6 +192,58 @@ export function JobForm({
             + Add question
           </button>
         )}
+        <div className="border-t border-stone-100 pt-4">
+          <p className="text-sm font-medium text-stone-800">Common legal questions</p>
+          <p className="mt-0.5 text-sm text-stone-500">Added as required yes/no questions. Edit the wording to fit where you hire.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {LEGAL_PRESETS.map((preset) => {
+              const added = questionLabels.includes(preset.question.label);
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  disabled={added || fields.length >= 50}
+                  onClick={() => append({ ...preset.question })}
+                  className={cx(buttonClass.secondary, "disabled:opacity-60")}
+                >
+                  {added ? `✓ ${preset.button}` : `+ ${preset.button}`}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </Section>
+
+      <Section
+        title="Voluntary self-identification"
+        description="Equal opportunity (EEO) questions, shown in their own section of the application. Answers are stored apart from the application, never shown to reviewers, and reported to owners and admins only as totals."
+      >
+        <fieldset>
+          <legend className="text-sm font-medium text-stone-800">Ask about</legend>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {DEMOGRAPHIC_FIELDS.map((field) => (
+              <label key={field} className="flex items-center gap-2 text-sm text-stone-700">
+                <input type="checkbox" value={field} className="size-4 accent-brand-600" {...register("demographics.fields")} />
+                {DEMOGRAPHIC_QUESTIONS[field].label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <label className={cx("flex items-start gap-2 text-sm", askedDemographics.length ? "text-stone-700" : "text-stone-400")}>
+          <input
+            type="checkbox"
+            disabled={askedDemographics.length === 0}
+            className="mt-0.5 size-4 accent-brand-600"
+            {...register("demographics.requireResponse")}
+          />
+          <span>
+            Require a response
+            <span className="block text-stone-500">
+              Candidates must pick an option to submit. &ldquo;I don&apos;t wish to answer&rdquo; is always one of them: these answers
+              can&apos;t be made compulsory.
+            </span>
+          </span>
+        </label>
       </Section>
 
       <div className="flex flex-col-reverse gap-3 border-t border-stone-200 pt-6 sm:flex-row sm:justify-end">

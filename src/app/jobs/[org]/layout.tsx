@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { OpenInDashboard } from "@/components/jobs/team-link";
 import { LogoMark } from "@/components/marketing/logo";
 import { accentHex } from "@/lib/dashboard/settings";
 import { getPublicOrg } from "@/lib/jobs/public";
+import { getTeamMembership } from "@/lib/jobs/team";
 
 /** The company's branded shell around its careers pages. */
 export default function CareersLayout({ children, params }: LayoutProps<"/jobs/[org]">) {
@@ -27,13 +29,28 @@ export default function CareersLayout({ children, params }: LayoutProps<"/jobs/[
 
 async function CareersHeader({ params }: { params: LayoutProps<"/jobs/[org]">["params"] }) {
   const { org: slug } = await params;
-  const org = await getPublicOrg(slug);
+  const [org, team] = await Promise.all([getPublicOrg(slug), getTeamMembership(slug)]);
   if (!org) return <HeaderSkeleton static />;
   const accent = accentHex(org.branding.accent);
   const website = org.branding.website;
 
   return (
     <header className="border-b border-stone-200 bg-white">
+      {team && (
+        <div className="bg-stone-900 text-stone-200">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 py-2 text-xs">
+            <p>
+              You&apos;re on the {org.name} hiring team. This is the careers page candidates see.
+            </p>
+            <OpenInDashboard
+              orgId={team.orgId}
+              className="font-semibold text-white underline-offset-2 hover:underline"
+            >
+              Go to dashboard →
+            </OpenInDashboard>
+          </div>
+        </div>
+      )}
       <div aria-hidden="true" className="h-1" style={{ backgroundColor: accent }} />
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
         <Link href={`/jobs/${org.slug}`} className="flex min-w-0 items-center gap-3">

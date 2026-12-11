@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NO_DEMOGRAPHICS, demographicsConfigSchema } from "./demographics";
 
 /**
  * Custom application questions a recruiter adds to a job. Stored in jobs.form_schema.
@@ -19,6 +20,8 @@ export const questionSchema = z.object({
 
 export const formSchemaSchema = z.object({
   questions: z.array(questionSchema).max(50).default([]),
+  /** Voluntary self-identification questions; a bad value just turns them off. */
+  demographics: demographicsConfigSchema.default(NO_DEMOGRAPHICS).catch(NO_DEMOGRAPHICS),
 });
 
 export type JobQuestion = z.infer<typeof questionSchema>;
@@ -27,7 +30,7 @@ export type JobFormSchema = z.infer<typeof formSchemaSchema>;
 /** Parse the jsonb column defensively: a bad schema should not break the apply page. */
 export function readFormSchema(raw: unknown): JobFormSchema {
   const parsed = formSchemaSchema.safeParse(raw);
-  return parsed.success ? parsed.data : { questions: [] };
+  return parsed.success ? parsed.data : { questions: [], demographics: NO_DEMOGRAPHICS };
 }
 
 /** Standard fields shared by every application form. */

@@ -125,6 +125,21 @@ describe("question ids and form_schema", () => {
     expect(formSchemaSchema.safeParse(schema).success).toBe(true);
   });
 
+  it("stores self-identification settings only when something is asked", () => {
+    const none = jobSchema.parse({ ...base, questions: [], demographics: { fields: false, requireResponse: undefined } });
+    expect(toFormSchema(none.questions, none.demographics)).toEqual({ questions: [] });
+
+    const some = jobSchema.parse({
+      ...base,
+      questions: [],
+      demographics: { fields: ["disability_status", "gender", "gender"], requireResponse: true },
+    });
+    expect(toFormSchema(some.questions, some.demographics)).toEqual({
+      demographics: { fields: ["gender", "disability_status"], require_response: true },
+      questions: [],
+    });
+  });
+
   it("round-trips through the edit form", () => {
     const input: JobInput = {
       ...base,
@@ -137,6 +152,7 @@ describe("question ids and form_schema", () => {
       questions: [
         { id: "stack", label: "Preferred stack", type: "single_select", required: true, aiFillable: false, options: "Go\nRust" },
       ],
+      demographics: { fields: ["gender", "veteran_status"], requireResponse: true },
     };
     const parsed = jobSchema.parse(input);
     const stored = {
@@ -149,13 +165,15 @@ describe("question ids and form_schema", () => {
       salary_max: parsed.salaryMax,
       salary_currency: parsed.salaryCurrency,
       description: parsed.description,
-      form: formSchemaSchema.parse(toFormSchema(parsed.questions)),
+      form: formSchemaSchema.parse(toFormSchema(parsed.questions, parsed.demographics)),
     };
     expect(toJobInput(stored)).toEqual({ ...input, location: "" });
   });
 
   it("falls back to USD for currencies the form doesn't offer", () => {
-    const job = { ...base, form: { questions: [] } } as unknown as Parameters<typeof toJobInput>[0];
+    const job = { ...base, form: { questions: [], demographics: { fields: [], require_response: false } } } as unknown as Parameters<
+      typeof toJobInput
+    >[0];
     expect(
       toJobInput({ ...job, department: null, location: null, remote_type: null, employment_type: null, salary_min: null, salary_max: null, salary_currency: "XYZ" })
         .salaryCurrency,

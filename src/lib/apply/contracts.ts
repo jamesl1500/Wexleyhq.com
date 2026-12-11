@@ -71,6 +71,8 @@ export const submitRequest = z.object({
     portfolio_url: optionalUrl,
   }),
   answers: z.record(z.string(), z.unknown()).default({}),
+  /** Voluntary self-identification, checked against the job's settings. Stored apart from the application. */
+  demographics: z.record(z.string(), z.unknown()).default({}),
   aiPrefilled: z.array(z.string().max(60)).max(100).default([]),
   source: z.string().max(100).optional(),
 });

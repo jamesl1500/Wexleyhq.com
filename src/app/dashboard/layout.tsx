@@ -114,7 +114,7 @@ async function Sidebar() {
             <ul className="absolute inset-x-0 z-10 mt-1 rounded-lg bg-white p-1 shadow-lg ring-1 ring-stone-200">
               {memberships.map((m) => (
                 <li key={m.orgId}>
-                  <form action={switchWorkspace.bind(null, m.orgId)}>
+                  <form action={switchWorkspace.bind(null, m.orgId, "/dashboard")}>
                     <button
                       type="submit"
                       className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-stone-50"

@@ -1,10 +1,12 @@
 import { after, NextResponse } from "next/server";
 import { notifyApplicationSubmitted } from "@/lib/email/notify";
 import { getOpenJobById } from "@/lib/jobs/public";
+import { isTeamApplicant } from "@/lib/jobs/team";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isStandardField, submitRequest } from "@/lib/apply/contracts";
 import { jsonError } from "@/lib/apply/http";
 import { validateAnswers } from "@/lib/apply/answers";
+import { validateDemographics } from "@/lib/jobs/demographics";
 
 /** Name the candidate-facing fields that failed, so the form can mark each one. */
 function candidateFieldErrors(issues: { path: PropertyKey[]; message: string }[]): Record<string, string> {
@@ -36,13 +38,21 @@ export async function POST(request: Request) {
       ? jsonError(400, "Some details need attention", { fields: fieldErrors })
       : jsonError(400, "Invalid request");
   }
-  const { jobId, resumeId, fields, answers, aiPrefilled, source } = parsed.data;
+  const { jobId, resumeId, fields, answers, demographics, aiPrefilled, source } = parsed.data;
 
   const job = await getOpenJobById(jobId);
   if (!job) return jsonError(404, "This job isn't accepting applications");
 
+  // The careers page hides the form from the hiring team; this is the real check.
+  if (await isTeamApplicant({ id: job.org_id }, fields.email)) {
+    return jsonError(403, "You're on this company's hiring team, so you can't apply to its roles.");
+  }
+
   const checked = validateAnswers(job.form.questions, answers);
   if (!checked.ok) return jsonError(400, "Some answers need attention", { answers: checked.errors });
+
+  const eeo = validateDemographics(job.form.demographics, demographics);
+  if (!eeo.ok) return jsonError(400, "Some answers need attention", { demographics: eeo.errors });
 
   // Only keep AI markers for fields that exist on this form.
   const questionIds = new Set(job.form.questions.map((q) => `q:${q.id}`));
@@ -79,6 +89,16 @@ export async function POST(request: Request) {
     }
     console.error("submit_application failed", error);
     return jsonError(500, "Something went wrong submitting your application");
+  }
+
+  // Self-identification goes to its own table, which no staff role can read row by row.
+  // It's voluntary data: if saving it fails, the application still stands.
+  if (applicationId && Object.keys(eeo.values).length > 0) {
+    const { error: eeoError } = await createAdminClient().rpc("record_application_demographics", {
+      p_application: applicationId,
+      p_values: eeo.values,
+    });
+    if (eeoError) console.error("record_application_demographics failed", eeoError);
   }
 
   // Confirmation to the candidate and a heads-up to the team, after the response.

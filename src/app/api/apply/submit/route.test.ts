@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ job: null as unknown, rpc: vi.fn() }));
+const h = vi.hoisted(() => ({ job: null as unknown, rpc: vi.fn(), team: vi.fn() }));
 
 vi.mock("@/lib/jobs/public", () => ({ getOpenJobById: async () => h.job }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: h.rpc }) }));
+vi.mock("@/lib/jobs/team", () => ({ isTeamApplicant: h.team }));
 
 const { POST } = await import("./route");
 
@@ -29,7 +30,15 @@ const valid = {
 
 describe("POST /api/apply/submit", () => {
   beforeEach(() => {
-    h.job = { id: JOB, form: { questions: [{ id: "years", label: "Years", type: "number", required: true, ai_fillable: true }] } };
+    h.team.mockResolvedValue(false);
+    h.job = {
+      id: JOB,
+      org_id: "org-1",
+      form: {
+        questions: [{ id: "years", label: "Years", type: "number", required: true, ai_fillable: true }],
+        demographics: { fields: [], require_response: false },
+      },
+    };
     h.rpc.mockResolvedValue({ data: "app-1", error: null });
   });
 
@@ -74,6 +83,49 @@ describe("POST /api/apply/submit", () => {
         p_source: "careers_page",
       }),
     );
+  });
+
+  it("stores self-identification separately, keeping only what the job asks", async () => {
+    (h.job as { form: { demographics: unknown } }).form.demographics = { fields: ["gender", "veteran_status"], require_response: false };
+    const res = await post({ ...valid, demographics: { gender: "declined", veteran_status: "", disability_status: "yes" } });
+    expect(res.status).toBe(201);
+    const submit = h.rpc.mock.calls.find(([name]) => name === "submit_application");
+    expect(JSON.stringify(submit)).not.toContain("declined");
+    expect(h.rpc).toHaveBeenCalledWith("record_application_demographics", { p_application: "app-1", p_values: { gender: "declined" } });
+  });
+
+  it("skips the self-identification write when nothing was answered", async () => {
+    (h.job as { form: { demographics: unknown } }).form.demographics = { fields: ["gender"], require_response: false };
+    await post(valid);
+    expect(h.rpc.mock.calls.map(([name]) => name)).toEqual(["submit_application"]);
+  });
+
+  it("requires a self-identification response when the job asks for one, and rejects made-up values", async () => {
+    (h.job as { form: { demographics: unknown } }).form.demographics = { fields: ["gender", "race_ethnicity"], require_response: true };
+    const res = await post({ ...valid, demographics: { race_ethnicity: "martian" } });
+    expect(res.status).toBe(400);
+    expect((await res.json()).details).toEqual({
+      demographics: { gender: "Choose an option, or “I don't wish to answer”.", race_ethnicity: "Choose one of the options." },
+    });
+    expect(h.rpc).not.toHaveBeenCalled();
+  });
+
+  it("keeps the application if saving self-identification fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    (h.job as { form: { demographics: unknown } }).form.demographics = { fields: ["gender"], require_response: false };
+    h.rpc.mockImplementation(async (name: string) =>
+      name === "submit_application" ? { data: "app-1", error: null } : { data: null, error: { message: "boom" } },
+    );
+    expect((await post({ ...valid, demographics: { gender: "female" } })).status).toBe(201);
+  });
+
+  it("refuses applications from the company's own hiring team", async () => {
+    h.team.mockResolvedValue(true);
+    const res = await post(valid);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/hiring team/);
+    expect(h.team).toHaveBeenCalledWith({ id: "org-1" }, "ada@example.com");
+    expect(h.rpc).not.toHaveBeenCalled();
   });
 
   it("explains duplicates and closed jobs", async () => {
