@@ -5,6 +5,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
+import { safeNext } from "@/lib/auth/redirects";
 import { getMemberships } from "@/lib/auth/session";
 import { ACTIVE_ORG_COOKIE, actionContext } from "@/lib/dashboard/context";
 import { profileSettingsSchema, workspaceSettingsSchema } from "@/lib/dashboard/settings";
@@ -12,8 +13,13 @@ import { createClient } from "@/lib/supabase/server";
 
 export type WorkspaceActionResult = { error?: string; fieldErrors?: FieldErrors; saved?: boolean };
 
-/** Switch the dashboard to another workspace the user belongs to. */
-export async function switchWorkspace(orgId: string): Promise<void> {
+/**
+ * Switch the dashboard to another workspace the user belongs to, then open
+ * `next` (a dashboard path, such as a job's board) or the dashboard home.
+ */
+export async function switchWorkspace(orgId: string, next?: string): Promise<void> {
+  const target = safeNext(next, "/dashboard");
+  const destination = target === "/dashboard" || target.startsWith("/dashboard/") || target.startsWith("/dashboard?") ? target : "/dashboard";
   if (!z.uuid().safeParse(orgId).success) redirect("/dashboard");
   const memberships = await getMemberships();
   if (memberships.some((m) => m.orgId === orgId)) {
@@ -25,7 +31,7 @@ export async function switchWorkspace(orgId: string): Promise<void> {
       maxAge: 60 * 60 * 24 * 365,
     });
   }
-  redirect("/dashboard");
+  redirect(destination);
 }
 
 /** Workspace details, careers page branding and hiring defaults. Admins only. */

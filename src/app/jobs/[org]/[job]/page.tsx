@@ -3,10 +3,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { JobDescription } from "@/components/jobs/job-description";
+import { OpenInDashboard } from "@/components/jobs/team-link";
 import { JsonLd } from "@/components/marketing/ui";
+import type { Membership } from "@/lib/auth/session";
+import { canManageJobs, isStaff } from "@/lib/dashboard/permissions";
 import { accentHex } from "@/lib/dashboard/settings";
 import { EMPLOYMENT_LABELS, REMOTE_LABELS, formatSalary, jobMeta } from "@/lib/jobs/format";
 import { getOpenJob, getPublicOrg, listOpenJobs } from "@/lib/jobs/public";
+import { getTeamMembership } from "@/lib/jobs/team";
 import { excerpt, jobPostingLd } from "@/lib/jobs/structured-data";
 import { ApplyForm } from "./apply-form";
 import { MobileApplyBar, ShareButton } from "./job-actions";
@@ -46,10 +50,12 @@ function postedLabel(iso: string | null) {
 
 async function JobDetail({ params }: { params: Params }) {
   const { org: orgSlug, job: jobSlug } = await params;
-  const org = await getPublicOrg(orgSlug);
+  const [org, team] = await Promise.all([getPublicOrg(orgSlug), getTeamMembership(orgSlug)]);
   if (!org) notFound();
   const [job, openJobs] = await Promise.all([getOpenJob(org.id, jobSlug), listOpenJobs(org.id)]);
   if (!job) notFound();
+  // Board for staff; interviewers can't open it, so their link goes to the dashboard.
+  const manageHref = team && isStaff(team.role) ? `/dashboard/jobs/${job.id}` : "/dashboard";
 
   const salary = org.showSalary ? formatSalary(job.salary_min, job.salary_max, job.salary_currency) : null;
   const posted = postedLabel(job.published_at);
@@ -93,19 +99,23 @@ async function JobDetail({ params }: { params: Params }) {
             <p className="text-stone-600">The team hasn&apos;t added a description yet. Apply below and they&apos;ll tell you more.</p>
           )}
 
-          <section id="apply" aria-labelledby="apply-heading" className="mt-14 scroll-mt-6 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-stone-200 sm:p-8">
-            <h2 id="apply-heading" className="text-xl font-semibold tracking-tight text-stone-950">
-              Apply for this role
-            </h2>
-            <p className="mt-1 text-sm text-stone-600">Takes about two minutes. Start with your resume and we&apos;ll fill in the rest.</p>
-            <ApplyForm
-              jobId={job.id}
-              questions={job.form.questions}
-              orgName={org.name}
-              jobTitle={job.title}
-              careersHref={`/jobs/${org.slug}`}
-            />
-          </section>
+          {team ? (
+            <TeamNotice team={team} jobId={job.id} orgName={org.name} manageHref={manageHref} />
+          ) : (
+            <section id="apply" aria-labelledby="apply-heading" className="mt-14 scroll-mt-6 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-stone-200 sm:p-8">
+              <h2 id="apply-heading" className="text-xl font-semibold tracking-tight text-stone-950">
+                Apply for this role
+              </h2>
+              <p className="mt-1 text-sm text-stone-600">Takes about two minutes. Start with your resume and we&apos;ll fill in the rest.</p>
+              <ApplyForm
+                jobId={job.id}
+                questions={job.form.questions}
+                orgName={org.name}
+                jobTitle={job.title}
+                careersHref={`/jobs/${org.slug}`}
+              />
+            </section>
+          )}
 
           {others.length > 0 && (
             <section aria-labelledby="more-roles" className="mt-14">
@@ -141,19 +151,62 @@ async function JobDetail({ params }: { params: Params }) {
                 </div>
               ))}
             </dl>
-            <a
-              href="#apply"
-              className="mt-6 flex h-11 w-full items-center justify-center rounded-lg bg-(--accent) text-sm font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-[0.99]"
-            >
-              Apply for this role
-            </a>
+            {team ? (
+              <OpenInDashboard
+                orgId={team.orgId}
+                next={manageHref}
+                className="mt-6 flex h-11 w-full items-center justify-center rounded-lg bg-stone-900 text-sm font-semibold text-white shadow-sm transition hover:bg-stone-800 active:scale-[0.99]"
+              >
+                {isStaff(team.role) ? "Manage this role" : "Go to dashboard"}
+              </OpenInDashboard>
+            ) : (
+              <a
+                href="#apply"
+                className="mt-6 flex h-11 w-full items-center justify-center rounded-lg bg-(--accent) text-sm font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-[0.99]"
+              >
+                Apply for this role
+              </a>
+            )}
             <ShareButton title={`${job.title} at ${org.name}`} className="mt-2 w-full" />
           </div>
         </aside>
       </div>
 
-      <MobileApplyBar targetId="apply" />
+      {!team && <MobileApplyBar targetId="apply" />}
     </div>
+  );
+}
+
+/** In place of the apply form for the company's own team: what they can do instead. */
+function TeamNotice({ team, jobId, orgName, manageHref }: { team: Membership; jobId: string; orgName: string; manageHref: string }) {
+  const staff = isStaff(team.role);
+  return (
+    <section aria-labelledby="team-heading" className="mt-14 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-stone-200 sm:p-8">
+      <h2 id="team-heading" className="text-xl font-semibold tracking-tight text-stone-950">
+        You&apos;re on the hiring team
+      </h2>
+      <p className="mt-2 text-sm text-stone-600">
+        Members of {orgName} can&apos;t apply to its roles. Candidates see an application form here.
+      </p>
+      <div className="mt-5 flex flex-wrap gap-3">
+        <OpenInDashboard
+          orgId={team.orgId}
+          next={manageHref}
+          className="inline-flex h-10 items-center rounded-lg bg-stone-900 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-stone-800"
+        >
+          {staff ? "See candidates for this role" : "Go to dashboard"}
+        </OpenInDashboard>
+        {canManageJobs(team.role) && (
+          <OpenInDashboard
+            orgId={team.orgId}
+            next={`/dashboard/jobs/${jobId}/edit`}
+            className="inline-flex h-10 items-center rounded-lg bg-white px-4 text-sm font-medium text-stone-800 ring-1 ring-stone-300 transition hover:bg-stone-50"
+          >
+            Edit job post
+          </OpenInDashboard>
+        )}
+      </div>
+    </section>
   );
 }
 

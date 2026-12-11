@@ -872,6 +872,10 @@ export type Database = {
         Args: { p_application: string; p_reason?: string | null }
         Returns: undefined
       }
+      is_org_member_email: {
+        Args: { p_org: string; p_email: string }
+        Returns: boolean
+      }
       portal_update_application: {
         Args: {
           p_application: string

@@ -127,6 +127,14 @@ describe("workspace", () => {
     expect(state.setCookie).not.toHaveBeenCalled();
   });
 
+  it("opens a dashboard page after switching, and nothing outside the dashboard", async () => {
+    asRole("admin", [{ orgId: ORG_B, orgName: "B", orgSlug: "b", role: "recruiter" }]);
+    expect(await redirectOf(switchWorkspace(ORG_B, "/dashboard/jobs/j1"))).toBe("/dashboard/jobs/j1");
+    expect(await redirectOf(switchWorkspace(ORG_B, "/candidate"))).toBe("/dashboard");
+    expect(await redirectOf(switchWorkspace(ORG_B, "/dashboardx"))).toBe("/dashboard");
+    expect(await redirectOf(switchWorkspace(ORG_B, "//evil.example/dashboard"))).toBe("/dashboard");
+  });
+
   it("saves workspace settings (admins only)", async () => {
     state.db = createQueryMock({ organizations: { data: [{ id: ORG_A }] } });
     const input = {

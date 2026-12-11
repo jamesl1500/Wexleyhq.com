@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ job: null as unknown, rpc: vi.fn() }));
+const h = vi.hoisted(() => ({ job: null as unknown, rpc: vi.fn(), team: vi.fn() }));
 
 vi.mock("@/lib/jobs/public", () => ({ getOpenJobById: async () => h.job }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: h.rpc }) }));
+vi.mock("@/lib/jobs/team", () => ({ isTeamApplicant: h.team }));
 
 const { POST } = await import("./route");
 
@@ -29,7 +30,8 @@ const valid = {
 
 describe("POST /api/apply/submit", () => {
   beforeEach(() => {
-    h.job = { id: JOB, form: { questions: [{ id: "years", label: "Years", type: "number", required: true, ai_fillable: true }] } };
+    h.team.mockResolvedValue(false);
+    h.job = { id: JOB, org_id: "org-1", form: { questions: [{ id: "years", label: "Years", type: "number", required: true, ai_fillable: true }] } };
     h.rpc.mockResolvedValue({ data: "app-1", error: null });
   });
 
@@ -74,6 +76,15 @@ describe("POST /api/apply/submit", () => {
         p_source: "careers_page",
       }),
     );
+  });
+
+  it("refuses applications from the company's own hiring team", async () => {
+    h.team.mockResolvedValue(true);
+    const res = await post(valid);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/hiring team/);
+    expect(h.team).toHaveBeenCalledWith({ id: "org-1" }, "ada@example.com");
+    expect(h.rpc).not.toHaveBeenCalled();
   });
 
   it("explains duplicates and closed jobs", async () => {

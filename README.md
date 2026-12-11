@@ -49,7 +49,7 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
 | Route | What it is |
 | --- | --- |
 | `/jobs/[org]` | Public careers page listing open roles |
-| `/jobs/[org]/[job]` | Job description and the apply form |
+| `/jobs/[org]/[job]` | Job description and the apply form. Members of the company see a "Go to dashboard" bar instead, plus "See candidates for this role" and "Edit job post" in place of the form. Those links switch to that workspace first. The apply API refuses anyone signed in as a member, and any email that belongs to a member (`is_org_member_email`, service role only). |
 | `/login`, `/signup`, `/forgot-password`, `/reset-password` | Auth pages (react-hook-form + zod; Server Functions in `src/app/(auth)/actions.ts`) |
 | `/auth/confirm` | Landing point for every auth email link (`token_hash`) and PKCE redirects (`code`) |
 | `/onboarding` → `/workspace` → `/team` | About you, create workspace (`create_organization`), invite teammates |
@@ -181,7 +181,7 @@ npm run test:watch  # Vitest, watch mode
 
 - **Unit tests** (`src/**/*.test.ts`, Node): redirect safety, error mapping, slugs, every zod schema, the auth and onboarding Server Functions, the invite actions, the `/auth/confirm` route and the proxy. Supabase, `next/navigation` and `next/headers` are mocked (`test/mocks.ts`), so no network or real project is touched.
 - **Component tests** (`*.test.tsx`, jsdom): the sign-up, workspace and team forms with react-hook-form, including server field errors mapped onto fields. Also the pipeline board (drag and drop, undo, filtering), the interview scheduler and scorecard forms, and the command palette.
-- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`): run against a real project. They cover:
+- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`): run against a real project. They cover:
   - onboarding RPCs and tenant isolation;
   - interviewer visibility and `move_application`;
   - the team directory and summaries;
@@ -189,7 +189,8 @@ npm run test:watch  # Vitest, watch mode
   - `org_insights`;
   - plan limits, organization column grants, billing privacy, `org_usage` and `leave_organization`;
   - the email outbox: idempotency, claiming and access (`email_outbox.sql`);
-  - the candidate portal: verified-email matching, no leaks of internal data, responses, withdrawals, edits and the staff write guard (`portal.sql`). Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
+  - the candidate portal: verified-email matching, no leaks of internal data, responses, withdrawals, edits and the staff write guard (`portal.sql`);
+  - matching team emails for the apply check (`team_apply.sql`). Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
 
 ## Before launch
 

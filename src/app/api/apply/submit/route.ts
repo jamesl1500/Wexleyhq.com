@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { notifyApplicationSubmitted } from "@/lib/email/notify";
 import { getOpenJobById } from "@/lib/jobs/public";
+import { isTeamApplicant } from "@/lib/jobs/team";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isStandardField, submitRequest } from "@/lib/apply/contracts";
 import { jsonError } from "@/lib/apply/http";
@@ -40,6 +41,11 @@ export async function POST(request: Request) {
 
   const job = await getOpenJobById(jobId);
   if (!job) return jsonError(404, "This job isn't accepting applications");
+
+  // The careers page hides the form from the hiring team; this is the real check.
+  if (await isTeamApplicant({ id: job.org_id }, fields.email)) {
+    return jsonError(403, "You're on this company's hiring team, so you can't apply to its roles.");
+  }
 
   const checked = validateAnswers(job.form.questions, answers);
   if (!checked.ok) return jsonError(400, "Some answers need attention", { answers: checked.errors });
