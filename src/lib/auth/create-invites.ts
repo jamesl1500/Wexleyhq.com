@@ -26,7 +26,7 @@ export type CreatedInvite = { email: string; role: InviteRole; url: string };
 /**
  * Create invitations as the signed-in admin (RLS checks they may) and return the
  * links to share. Any open invite for the same email is replaced, so the newest
- * role and link win. Emails must already be validated and lowercased.
+ * role and link win, all in one transaction. Emails must already be validated and lowercased.
  */
 export async function createInvites(
   orgId: string,
@@ -34,24 +34,15 @@ export async function createInvites(
   rows: { email: string; role: InviteRole }[],
 ): Promise<{ invites: CreatedInvite[] } | { error: string }> {
   const supabase = await createClient();
-
-  await supabase
-    .from("org_invitations")
-    .delete()
-    .eq("org_id", orgId)
-    .is("accepted_at", null)
-    .in(
-      "email",
-      rows.map((r) => r.email),
-    );
-
-  const { data, error } = await supabase
-    .from("org_invitations")
-    .insert(rows.map((r) => ({ org_id: orgId, email: r.email, role: r.role, invited_by: inviterId })))
-    .select("email, role, token");
+  // One transaction: old open invites for these emails are only removed if the
+  // new ones are created. RLS still checks the caller is an admin.
+  const { data, error } = await supabase.rpc("replace_invitations", { p_org: orgId, p_invites: rows });
   if (error || !data) {
     const limit = planLimitMessage(error, "seats");
     if (limit) return { error: limit };
+    if (error?.code === "23505" && error.hint === "member") {
+      return { error: `${error.details || "One of those people"} is already in this workspace.` };
+    }
     console.error("invite insert failed", error);
     return { error: "We couldn't create those invitations. Please try again." };
   }

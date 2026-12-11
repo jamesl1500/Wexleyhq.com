@@ -11,6 +11,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export type BillingActionResult = { error?: string };
 
+/** Subscriptions that block starting another one (incomplete: payment still in progress). */
+const LIVE_STATUSES = new Set([...ENTITLED_STATUSES, "incomplete", "unpaid", "paused"]);
+
 const NOT_CONFIGURED = "Billing isn't set up yet. Add the Stripe keys to the server environment.";
 
 function randomLetters(n: number) {
@@ -56,18 +59,27 @@ export async function startCheckout(plan: unknown, interval: unknown): Promise<B
   let url: string | null;
   try {
     const account = await ensureCustomer(ctx.org, ctx.user.email);
-    if (account.status && ENTITLED_STATUSES.has(account.status)) {
+    const stripe = getStripe();
+    // Ask Stripe, not our copy: the webhook may not have synced a checkout that
+    // just finished in another tab.
+    const subs = await stripe.subscriptions.list({ customer: account.stripe_customer_id, status: "all", limit: 20 });
+    if (subs.data.some((sub) => LIVE_STATUSES.has(sub.status))) {
       return { error: "This workspace already has a subscription. Use “Change plan” to switch." };
     }
+    const trial = !account.has_subscribed && subs.data.length === 0;
+    // Only the newest checkout can be completed, so two tabs can't start two subscriptions.
+    const open = await stripe.checkout.sessions.list({ customer: account.stripe_customer_id, status: "open", limit: 10 });
+    await Promise.all(open.data.map((s) => stripe.checkout.sessions.expire(s.id)));
+
     const origin = await appOrigin();
-    const session = await getStripe().checkout.sessions.create({
+    const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       customer: account.stripe_customer_id,
       client_reference_id: ctx.org.orgId,
       line_items: [{ price, quantity: 1 }],
       // No payment_method_types: Stripe shows the methods enabled in the Dashboard.
       subscription_data: {
-        ...(account.has_subscribed ? {} : { trial_period_days: TRIAL_DAYS }),
+        ...(trial ? { trial_period_days: TRIAL_DAYS } : {}),
         metadata: { org_id: ctx.org.orgId, plan },
       },
       allow_promotion_codes: true,

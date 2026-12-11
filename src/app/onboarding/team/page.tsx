@@ -14,7 +14,7 @@ export default function OnboardingTeamPage() {
 
 async function TeamStep() {
   await requireUser("/onboarding/team");
-  const org = (await getMemberships()).find((m) => m.role === "owner" || m.role === "admin");
+  const org = (await getMemberships()).find((m) => m.role === "owner");
   if (!org) redirect("/onboarding/workspace");
 
   return (

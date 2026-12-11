@@ -74,12 +74,16 @@ describe("removeMember", () => {
 
 describe("inviteMember", () => {
   it("creates an invite link", async () => {
-    state.rpc.mockResolvedValue({ data: [{ email: "ada@example.com" }], error: null });
-    state.db = createQueryMock({ org_invitations: [{}, { data: [{ email: "grace@x.co", role: "recruiter", token: "t".repeat(64) }] }] });
+    state.rpc.mockImplementation(async (fn: string) =>
+      fn === "org_directory"
+        ? { data: [{ email: "ada@example.com" }], error: null }
+        : { data: [{ email: "grace@x.co", role: "recruiter", token: "t".repeat(64) }], error: null },
+    );
     expect(await inviteMember({ email: " Grace@X.co ", role: "recruiter" })).toEqual({
       invite: { email: "grace@x.co", role: "recruiter", url: `https://app.test/invite/${"t".repeat(64)}` },
     });
     expect(state.rpc).toHaveBeenCalledWith("org_directory", { p_org: ORG_A });
+    expect(state.rpc).toHaveBeenCalledWith("replace_invitations", { p_org: ORG_A, p_invites: [{ email: "grace@x.co", role: "recruiter" }] });
   });
 
   it("refuses yourself and existing members", async () => {
@@ -189,6 +193,12 @@ describe("leaveWorkspace", () => {
 
     asRole("recruiter", [{ orgId: ORG_B, orgName: "B", orgSlug: "b", role: "admin" }]);
     expect(await redirectOf(leaveWorkspace())).toBe("/dashboard");
+  });
+
+  it("explains when you've already been removed", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "P0002", message: "Not a member" } });
+    expect(await leaveWorkspace()).toEqual({ error: "You're no longer a member of this workspace." });
+    expect(state.deleteCookie).not.toHaveBeenCalled();
   });
 
   it("won't let the owner leave", async () => {

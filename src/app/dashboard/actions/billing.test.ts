@@ -6,7 +6,8 @@ const h = vi.hoisted(() => ({
   admin: null as unknown as ReturnType<typeof import("../../../../test/mocks").createQueryMock>,
   stripe: {
     customers: { create: vi.fn() },
-    checkout: { sessions: { create: vi.fn() } },
+    checkout: { sessions: { create: vi.fn(), list: vi.fn(), expire: vi.fn() } },
+    subscriptions: { list: vi.fn() },
     billingPortal: { sessions: { create: vi.fn() } },
   },
   sync: vi.fn(),
@@ -43,6 +44,9 @@ beforeEach(() => {
   h.admin = createQueryMock({ billing_accounts: { data: ACCOUNT } });
   h.stripe.customers.create.mockReset().mockResolvedValue({ id: "cus_new" });
   h.stripe.checkout.sessions.create.mockReset().mockResolvedValue({ url: "https://checkout.stripe.test/s" });
+  h.stripe.checkout.sessions.list.mockReset().mockResolvedValue({ data: [] });
+  h.stripe.checkout.sessions.expire.mockReset().mockResolvedValue({});
+  h.stripe.subscriptions.list.mockReset().mockResolvedValue({ data: [] });
   h.stripe.billingPortal.sessions.create.mockReset().mockResolvedValue({ url: "https://billing.stripe.test/p" });
   h.sync.mockReset();
 });
@@ -93,10 +97,25 @@ describe("startCheckout", () => {
     expect(h.stripe.checkout.sessions.create.mock.calls[0][0].customer).toBe("cus_new");
   });
 
-  it("refuses a second subscription", async () => {
-    h.admin = createQueryMock({ billing_accounts: { data: { ...ACCOUNT, status: "active" } } });
+  it("refuses a second subscription, even before the webhook has synced it", async () => {
+    h.stripe.subscriptions.list.mockResolvedValue({ data: [{ status: "trialing" }] });
+    expect((await startCheckout("growth", "month")).error).toMatch(/already has a subscription/);
+    h.stripe.subscriptions.list.mockResolvedValue({ data: [{ status: "incomplete" }] });
     expect((await startCheckout("growth", "month")).error).toMatch(/already has a subscription/);
     expect(h.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  it("gives no trial to a customer who has subscribed before", async () => {
+    h.stripe.subscriptions.list.mockResolvedValue({ data: [{ status: "canceled" }] });
+    await redirectOf(startCheckout("growth", "month"));
+    expect(h.stripe.checkout.sessions.create.mock.calls[0][0].subscription_data).not.toHaveProperty("trial_period_days");
+  });
+
+  it("expires other open checkouts so only one can complete", async () => {
+    h.stripe.checkout.sessions.list.mockResolvedValue({ data: [{ id: "cs_old1" }, { id: "cs_old2" }] });
+    await redirectOf(startCheckout("growth", "month"));
+    expect(h.stripe.checkout.sessions.list).toHaveBeenCalledWith({ customer: "cus_1", status: "open", limit: 10 });
+    expect(h.stripe.checkout.sessions.expire.mock.calls.map((c) => c[0])).toEqual(["cs_old1", "cs_old2"]);
   });
 
   it("is for admins only, with a known interval, when configured", async () => {
