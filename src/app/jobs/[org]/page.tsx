@@ -4,11 +4,17 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getPublicOrg, listOpenJobs } from "@/lib/jobs/public";
 import { jobMeta } from "@/lib/jobs/format";
+import { accentHex } from "@/lib/dashboard/settings";
 
 export async function generateMetadata({ params }: PageProps<"/jobs/[org]">): Promise<Metadata> {
   const { org: orgSlug } = await params;
   const org = await getPublicOrg(orgSlug);
-  return { title: org ? `Careers at ${org.name}` : "Careers" };
+  if (!org) return { title: "Careers", robots: { index: false } };
+  return {
+    title: `Careers at ${org.name}`,
+    description: `See open roles at ${org.name} and apply in seconds: upload your resume and we'll fill in the application for you.`,
+    alternates: { canonical: `/jobs/${org.slug}` },
+  };
 }
 
 // Not async: the shell renders instantly and the org-specific list streams in.
@@ -28,11 +34,25 @@ async function CareersList({ params }: { params: PageProps<"/jobs/[org]">["param
   if (!org) notFound();
 
   const jobs = await listOpenJobs(org.id);
+  const accent = accentHex(org.branding.accent);
 
   return (
     <>
+      <div aria-hidden="true" className="mb-8 h-1.5 w-16 rounded-full" style={{ backgroundColor: accent }} />
       <h1 className="text-3xl font-semibold tracking-tight text-stone-900">Careers at {org.name}</h1>
-      <p className="mt-2 text-stone-600">
+      {org.branding.website && (
+        <a
+          href={org.branding.website}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-1 inline-block text-sm font-medium hover:underline"
+          style={{ color: accent }}
+        >
+          {org.branding.website.replace(/^https?:\/\//, "").replace(/\/$/, "")} ↗
+        </a>
+      )}
+      {org.branding.intro && <p className="mt-5 leading-7 whitespace-pre-line text-stone-700">{org.branding.intro}</p>}
+      <p className="mt-4 text-stone-600">
         {jobs.length === 0
           ? "There are no open roles right now. Check back soon."
           : `${jobs.length} open ${jobs.length === 1 ? "role" : "roles"}`}

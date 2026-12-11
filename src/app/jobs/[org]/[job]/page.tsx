@@ -4,6 +4,9 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getOpenJob, getPublicOrg } from "@/lib/jobs/public";
 import { formatSalary, jobMeta } from "@/lib/jobs/format";
+import { JsonLd } from "@/components/marketing/ui";
+import { excerpt, jobPostingLd } from "@/lib/jobs/structured-data";
+import { accentHex } from "@/lib/dashboard/settings";
 import { ApplyForm } from "./apply-form";
 
 type Params = PageProps<"/jobs/[org]/[job]">["params"];
@@ -12,7 +15,17 @@ export async function generateMetadata({ params }: PageProps<"/jobs/[org]/[job]"
   const { org: orgSlug, job: jobSlug } = await params;
   const org = await getPublicOrg(orgSlug);
   const job = org ? await getOpenJob(org.id, jobSlug) : null;
-  return { title: job && org ? `${job.title} at ${org.name}` : "Job not found" };
+  if (!job || !org) return { title: "Job not found", robots: { index: false } };
+  const title = `${job.title} at ${org.name}`;
+  const description = job.description
+    ? excerpt(job.description)
+    : `Apply for ${job.title} at ${org.name}. Upload your resume and we'll fill in the application for you.`;
+  return {
+    title,
+    description,
+    alternates: { canonical: `/jobs/${org.slug}/${job.slug}` },
+    openGraph: { type: "website", title, description, url: `/jobs/${org.slug}/${job.slug}`, images: ["/opengraph-image"] },
+  };
 }
 
 // Not async: the shell renders instantly and the job streams in.
@@ -33,10 +46,12 @@ async function JobDetail({ params }: { params: Params }) {
   const job = await getOpenJob(org.id, jobSlug);
   if (!job) notFound();
 
-  const salary = formatSalary(job.salary_min, job.salary_max, job.salary_currency);
+  const salary = org.showSalary ? formatSalary(job.salary_min, job.salary_max, job.salary_currency) : null;
+  const accent = accentHex(org.branding.accent);
 
   return (
     <>
+      <JsonLd data={jobPostingLd(job, org)} />
       <Link href={`/jobs/${org.slug}`} className="text-sm text-stone-500 hover:text-stone-800">
         ← All roles at {org.name}
       </Link>
@@ -51,7 +66,7 @@ async function JobDetail({ params }: { params: Params }) {
         <section className="mt-8 whitespace-pre-line leading-7 text-stone-700">{job.description}</section>
       )}
 
-      <section className="mt-12 rounded-2xl border border-stone-200 bg-white p-6 sm:p-8">
+      <section className="mt-12 rounded-2xl border border-stone-200 border-t-4 bg-white p-6 sm:p-8" style={{ borderTopColor: accent }}>
         <h2 className="text-xl font-semibold text-stone-900">Apply for this role</h2>
         <ApplyForm jobId={job.id} questions={job.form.questions} />
       </section>

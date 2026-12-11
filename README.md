@@ -50,7 +50,94 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
 | --- | --- |
 | `/jobs/[org]` | Public careers page listing open roles |
 | `/jobs/[org]/[job]` | Job description and the apply form |
-| `/dashboard/*` | Recruiter app (not built yet; the proxy redirects signed-out users to `/login`) |
+| `/login`, `/signup`, `/forgot-password`, `/reset-password` | Auth pages (react-hook-form + zod; Server Functions in `src/app/(auth)/actions.ts`) |
+| `/auth/confirm` | Landing point for every auth email link (`token_hash`) and PKCE redirects (`code`) |
+| `/onboarding` → `/workspace` → `/team` | About you, create workspace (`create_organization`), invite teammates |
+| `/invite/[token]` | Accept a team invitation (`accept_invitation` checks the signed-in email matches) |
+| `/dashboard` | Staff overview: stats, latest applications, setup checklist |
+| `/dashboard/jobs`, `/jobs/new`, `/jobs/[jobId]`, `/jobs/[jobId]/edit` | Jobs list, job editor with screening questions, pipeline board, publish/close/archive |
+| `/dashboard/applications/[id]` | Candidate: contact, resume summary and download, answers, stage moves, notes, activity |
+| `/dashboard/candidates` | Search everyone who has applied |
+| `/dashboard/team` | Members, roles, invitations |
+| `/dashboard/settings` | Your profile, keyboard shortcuts, leave a workspace (every member) |
+| `/dashboard/settings/workspace` | Name, website, careers intro, accent colour, salary visibility, default interview length (admins) |
+| `/dashboard/settings/billing` | Plan, usage against limits, upgrade through Stripe Checkout, billing portal (admins) |
+| `/api/stripe/webhook` | Stripe webhook; keeps `billing_accounts` and `organizations.plan` in sync |
+
+## Auth & onboarding
+
+- **Flow:** sign up → confirm email → `/auth/confirm` → `/onboarding` (3 steps) → `/dashboard`. Invitees go sign up → confirm → `/invite/[token]` → `/dashboard`, skipping workspace creation.
+- **Proxy:** signed-out requests to `/dashboard` and `/onboarding` redirect to `/login?next=…`; signed-in users visiting `/login`, `/signup` or `/forgot-password` go to the dashboard. `/dashboard` sends anyone without a workspace to `/onboarding`.
+- **Session reads** go through `src/lib/auth/session.ts` (`getClaims()` verifies the JWT). Pages that read the session render inside `<Suspense>` as Cache Components requires.
+- **Validation** lives in `src/lib/auth/schemas.ts`, shared by react-hook-form in the browser and the Server Functions on the server.
+- **Supabase dashboard settings:**
+  - Authentication → URL Configuration: set Site URL to `https://wexleyhq.com`, and add `http://localhost:3000/auth/confirm**` and `https://wexleyhq.com/auth/confirm**` to Redirect URLs (the `**` allows the `?next=` query string).
+  - Optional, recommended: point the Confirm signup, Magic link and Reset password email templates at `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email` (use `type=recovery` for reset). The app always sets the redirect to `…/auth/confirm?next=…`, so this keeps the destination and lets links open on a different device than the one that requested them.
+  - Configure custom SMTP before launch. The built-in sender is heavily rate-limited.
+- **Invitation emails** aren't sent yet. The team step shows copyable invite links (`TODO` in `src/app/onboarding/actions.ts`).
+
+## Staff dashboard
+
+- **Who sees what:** owner/admin/recruiter/hiring manager are staff and see the whole workspace; interviewers only see candidates they're assigned to. Recruiters and up manage jobs; admins manage the team and settings. `src/lib/dashboard/permissions.ts` mirrors the RLS policies so the UI only offers allowed actions. The database still enforces everything.
+- **Data access:** every read runs as the signed-in user (RLS applies) through `src/lib/dashboard/queries.ts`, filters by `org_id`, and selects explicit columns. The admin key isn't used in the dashboard.
+- **Writes:** Server Functions in `src/app/dashboard/actions/` re-check the role, validate with the zod schemas in `src/lib/dashboard/schemas.ts`, and scope every write to the active workspace. Stage moves go through `move_application()`, which updates the stage and writes the audit event in one transaction under RLS.
+- **Multiple workspaces:** the active one is kept in an httpOnly `wexley_org` cookie. It can only select a workspace the user already belongs to.
+- **Untrusted content:** candidate links render only if they're `http(s)`. Search text is reduced to safe characters before it reaches a PostgREST filter. Resumes open through a 60-second signed URL minted per click.
+- **Interviews and scorecards:** staff schedule interviews from a candidate's page through `schedule_interview()` and cancel them through `cancel_interview()`. Each RPC writes the interview and its audit event in one transaction. A trigger only accepts interviewers who belong to the workspace. Interviewers submit a scorecard: four 1–4 ratings, a recommendation and notes. They can't see each other's scorecards; staff see them all. `/dashboard/interviews` lists everyone's own schedule and any scorecards they still owe.
+- **Working fast:** ⌘K / Ctrl+K (or `/`) opens a command palette that searches candidates and jobs. `g` then a letter jumps between pages (`g j` for Jobs). `j` / `k` step through a job's candidates. Ctrl+Enter saves a note.
+- **Board:** drag cards between columns, or use each card's stage menu from the keyboard. Moves show immediately, roll back if the server refuses, and can be undone from the toast. Cards flag candidates idle for a week or more and show the next interview.
+- **Overview:** `org_insights()` returns 14 days of applications, the funnel for open jobs, stalled candidates and sources in one call. Times show in the viewer's time zone.
+- **Performance:** RLS policies check `org_id in (select private.staff_org_ids())`, which runs once per query rather than once per row. On 20k applications that took a count from 2.3 s to 5 ms. The overview and job list are single RPCs (`org_overview`, `job_summaries`), and candidate pagination fetches one extra row instead of counting.
+
+## Settings
+
+- **Workspace settings** are stored in `organizations.branding` (`accent`, `intro`, `website`) and `organizations.settings` (`show_salary`, `default_interview_minutes`). `src/lib/dashboard/settings.ts` reads them with safe defaults, so bad stored values never reach a page. The careers pages use the accent, intro and website. Hidden salaries are left out of the page and the JobPosting structured data.
+- **Column grants:** signed-in users can only update `name`, `branding` and `settings` on `organizations`. The plan, slug and custom domain change only on the server.
+
+## Billing (Stripe)
+
+- **Plans:**
+
+  | Plan | Price | Open jobs | Seats |
+  | --- | --- | --- | --- |
+  | Starter | Free | 1 | 3 |
+  | Essentials | $60/month, or $45/month billed yearly ($540) | 5 | 10 |
+  | Growth | $120/month, or $100/month billed yearly ($1,200) | Unlimited | Unlimited |
+  | Enterprise | Custom | Unlimited | Unlimited |
+
+  Seats count members plus pending invitations. The billing page shows the amounts Stripe has. The limits live in `src/lib/billing/plans.ts` and `private.plan_limits()`, and must match. Enterprise is set by hand, and Stripe never changes it. Triggers enforce the limits in the database (errcode `53400`), and the app turns that error into an upgrade message.
+- **Flow:** choosing a plan → `startCheckout(plan, interval)` creates (once) a Stripe Customer for the workspace and opens Checkout in `subscription` mode, with a 14-day trial the first time only. **Manage billing** opens the Stripe customer portal. The webhook is the source of truth. On each subscription event it re-reads the customer's subscriptions from Stripe and writes `billing_accounts` and `organizations.plan`, so repeated or out-of-order events are harmless. `stripe_events` de-duplicates deliveries and logs disputes, refunds and fraud warnings.
+- **Setup:**
+  1. Create a Stripe [sandbox](https://docs.stripe.com/sandboxes) for development (separate from live).
+  2. Create an **Essentials** product and a **Growth** product, each with a monthly and a yearly recurring price. Put the four Price IDs in `STRIPE_PRICE_ESSENTIALS_MONTHLY`, `STRIPE_PRICE_ESSENTIALS_YEARLY`, `STRIPE_PRICE_GROWTH_MONTHLY` and `STRIPE_PRICE_GROWTH_YEARLY`. A plan without both prices shows as unavailable.
+  3. Create a **restricted key** (`rk_…`) with write access to Customers, Checkout Sessions and Customer portal, and read access to Subscriptions, Prices and Charges. Set it as `STRIPE_SECRET_KEY`.
+  4. Add a webhook endpoint at `https://<your-domain>/api/stripe/webhook` and subscribe it to these events:
+     - `checkout.session.completed`, `checkout.session.async_payment_succeeded`;
+     - `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`;
+     - `invoice.paid`, `invoice.payment_failed`;
+     - `charge.dispute.created`, `charge.refunded`, `radar.early_fraud_warning.created`.
+
+     Set its signing secret as `STRIPE_WEBHOOK_SECRET`.
+  5. Configure the customer portal (Settings → Billing → Customer portal): allow cancelling and updating the payment method, and under *Subscriptions → Customers can switch plans* add both products with all four prices. **Change plan** on the billing page opens this screen directly, and Stripe prorates the switch.
+  6. Locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`, and use the `whsec_…` it prints.
+- **Tax:** Stripe Tax isn't enabled. Before turning on `automatic_tax`, add tax registrations in Stripe, or no tax is collected.
+
+## Testing
+
+```bash
+npm test            # Vitest, once
+npm run test:watch  # Vitest, watch mode
+```
+
+- **Unit tests** (`src/**/*.test.ts`, Node): redirect safety, error mapping, slugs, every zod schema, the auth and onboarding Server Functions, the invite actions, the `/auth/confirm` route and the proxy. Supabase, `next/navigation` and `next/headers` are mocked (`test/mocks.ts`), so no network or real project is touched.
+- **Component tests** (`*.test.tsx`, jsdom): the sign-up, workspace and team forms with react-hook-form, including server field errors mapped onto fields. Also the pipeline board (drag and drop, undo, filtering), the interview scheduler and scorecard forms, and the command palette.
+- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`): run against a real project. They cover:
+  - onboarding RPCs and tenant isolation;
+  - interviewer visibility and `move_application`;
+  - the team directory and summaries;
+  - interview scheduling and cancelling, panel membership and scorecard privacy;
+  - `org_insights`;
+  - plan limits, organization column grants, billing privacy, `org_usage` and `leave_organization`. Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
 
 ## Before launch
 
