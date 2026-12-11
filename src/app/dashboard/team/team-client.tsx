@@ -133,7 +133,8 @@ export function InviteForm() {
       {formError && <Alert>{formError}</Alert>}
       {created && (
         <Alert tone="success">
-          Invitation created for {created.email}. Share this link with them (it works for 14 days, only for that email):
+          We emailed an invitation to {created.email}. You can also share this link with them (it works for 14 days, only
+          for that email):
           <span className="mt-1 block font-mono text-xs break-all">{created.url}</span>
         </Alert>
       )}

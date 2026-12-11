@@ -1,0 +1,325 @@
+import "server-only";
+import type { InviteRole } from "@/lib/auth/onboarding";
+import { accentHex, readBranding } from "@/lib/dashboard/settings";
+import { site } from "@/lib/marketing/site";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { buildIcs } from "./ics";
+import { queueEmails, type EmailToQueue } from "./outbox";
+import { fromAddress } from "./resend";
+import {
+  applicationReceived,
+  interviewCancelled,
+  interviewScheduled,
+  newApplication,
+  teamInvite,
+  type InterviewEmailData,
+} from "./templates";
+
+/**
+ * What triggers each email. These run after the action that caused them has
+ * succeeded, read what they need with the admin client, and never throw: an
+ * email problem is logged, never shown to the person who clicked the button.
+ */
+
+type Person = { id: string; email: string; name: string | null };
+
+async function safely(label: string, run: () => Promise<unknown>): Promise<void> {
+  try {
+    await run();
+  } catch (err) {
+    console.error(`${label} email failed`, err);
+  }
+}
+
+async function people(ids: string[]): Promise<Person[]> {
+  if (!ids.length) return [];
+  const admin = createAdminClient();
+  const [{ data: profiles }, users] = await Promise.all([
+    admin.from("profiles").select("id, full_name").in("id", ids),
+    Promise.all(ids.map((id) => admin.auth.admin.getUserById(id))),
+  ]);
+  const names = new Map((profiles ?? []).map((p) => [p.id, p.full_name]));
+  return users.flatMap(({ data }) =>
+    data.user?.email ? [{ id: data.user.id, email: data.user.email, name: names.get(data.user.id) ?? null }] : [],
+  );
+}
+
+async function loadOrg(orgId: string) {
+  const { data } = await createAdminClient().from("organizations").select("id, name, slug, branding").eq("id", orgId).maybeSingle();
+  if (!data) return null;
+  return { ...data, accent: accentHex(readBranding(data.branding).accent) };
+}
+
+/** "Acme via Wexley": candidates see who's hiring, from Wexley's verified address. */
+const via = (orgName: string) => `${orgName} via Wexley`;
+
+// ---------------------------------------------------------------------------
+// Applications
+// ---------------------------------------------------------------------------
+
+/** Confirm to the candidate, and tell whoever posted the job (or the admins). */
+export function notifyApplicationSubmitted(applicationId: string): Promise<void> {
+  return safely("application", async () => {
+    const admin = createAdminClient();
+    const { data: app } = await admin
+      .from("applications")
+      .select("id, org_id, job_id, candidate_id, resume_id, ai_prefilled_fields")
+      .eq("id", applicationId)
+      .maybeSingle();
+    if (!app) return;
+
+    const [{ data: candidate }, { data: job }, org] = await Promise.all([
+      admin.from("candidates").select("full_name, email, location").eq("id", app.candidate_id).maybeSingle(),
+      admin.from("jobs").select("title, created_by").eq("id", app.job_id).maybeSingle(),
+      loadOrg(app.org_id),
+    ]);
+    if (!candidate || !job || !org) return;
+
+    const emails: EmailToQueue[] = [
+      {
+        orgId: org.id,
+        template: "application_received",
+        to: candidate.email,
+        fromName: via(org.name),
+        email: applicationReceived({
+          candidateName: candidate.full_name,
+          orgName: org.name,
+          jobTitle: job.title,
+          accent: org.accent,
+          careersUrl: `${site.url}/jobs/${org.slug}`,
+        }),
+        idempotencyKey: `application.received:${app.id}`,
+      },
+    ];
+
+    for (const member of await hiringTeam(org.id, job.created_by)) {
+      emails.push({
+        orgId: org.id,
+        template: "new_application",
+        to: member.email,
+        email: newApplication({
+          recipientName: member.name,
+          candidateName: candidate.full_name,
+          candidateLocation: candidate.location,
+          jobTitle: job.title,
+          orgName: org.name,
+          accent: org.accent,
+          applicationUrl: `${site.url}/dashboard/applications/${app.id}`,
+          aiFilledCount: app.ai_prefilled_fields.length,
+          hasResume: Boolean(app.resume_id),
+        }),
+        idempotencyKey: `application.new:${app.id}:${member.id}`,
+      });
+    }
+    await queueEmails(emails);
+  });
+}
+
+/** The job's creator if they're still on the team, otherwise the owners and admins. */
+async function hiringTeam(orgId: string, createdBy: string | null): Promise<Person[]> {
+  const { data: members } = await createAdminClient().from("org_members").select("user_id, role").eq("org_id", orgId);
+  const list = members ?? [];
+  const creator = createdBy ? list.find((m) => m.user_id === createdBy && m.role !== "interviewer") : undefined;
+  const ids = creator ? [creator.user_id] : list.filter((m) => m.role === "owner" || m.role === "admin").map((m) => m.user_id);
+  return people(ids.slice(0, 10));
+}
+
+// ---------------------------------------------------------------------------
+// Interviews
+// ---------------------------------------------------------------------------
+
+export type InterviewSnapshot = {
+  id: string;
+  orgId: string;
+  orgName: string;
+  accent: string;
+  applicationId: string;
+  title: string;
+  start: Date;
+  durationMinutes: number;
+  meetingUrl: string | null;
+  jobTitle: string;
+  candidate: { name: string; email: string };
+  interviewers: Person[];
+};
+
+/**
+ * Everything the interview emails need. Cancelling deletes the interview, so
+ * the cancel action takes this snapshot first.
+ */
+export async function loadInterview(interviewId: string): Promise<InterviewSnapshot | null> {
+  const admin = createAdminClient();
+  const { data: iv } = await admin
+    .from("interviews")
+    .select("id, org_id, application_id, title, scheduled_at, duration_minutes, interviewer_ids, meeting_url")
+    .eq("id", interviewId)
+    .maybeSingle();
+  if (!iv?.scheduled_at) return null;
+
+  const { data: app } = await admin.from("applications").select("candidate_id, job_id").eq("id", iv.application_id).maybeSingle();
+  if (!app) return null;
+  const [{ data: candidate }, { data: job }, org, interviewers] = await Promise.all([
+    admin.from("candidates").select("full_name, email").eq("id", app.candidate_id).maybeSingle(),
+    admin.from("jobs").select("title").eq("id", app.job_id).maybeSingle(),
+    loadOrg(iv.org_id),
+    people(iv.interviewer_ids),
+  ]);
+  if (!candidate || !job || !org) return null;
+
+  return {
+    id: iv.id,
+    orgId: org.id,
+    orgName: org.name,
+    accent: org.accent,
+    applicationId: iv.application_id,
+    title: iv.title,
+    start: new Date(iv.scheduled_at),
+    durationMinutes: iv.duration_minutes,
+    meetingUrl: iv.meeting_url,
+    jobTitle: job.title,
+    candidate: { name: candidate.full_name, email: candidate.email },
+    interviewers,
+  };
+}
+
+function calendarFile(iv: InterviewSnapshot, method: "REQUEST" | "CANCEL") {
+  const organizerEmail = /<([^>]+)>/.exec(fromAddress())?.[1] ?? fromAddress();
+  const ics = buildIcs({
+    uid: `interview-${iv.id}@wexleyhq.com`,
+    start: iv.start,
+    durationMinutes: iv.durationMinutes,
+    title: `${iv.title}: ${iv.candidate.name} / ${iv.orgName}`,
+    description: [`${iv.title} for ${iv.jobTitle} at ${iv.orgName}.`, iv.meetingUrl ? `Join: ${iv.meetingUrl}` : null]
+      .filter(Boolean)
+      .join("\n"),
+    location: iv.meetingUrl,
+    url: iv.meetingUrl,
+    organizer: { name: iv.orgName, email: organizerEmail },
+    attendees: [
+      { name: iv.candidate.name, email: iv.candidate.email },
+      ...iv.interviewers.map((p) => ({ name: p.name, email: p.email })),
+    ],
+    method,
+    sequence: method === "CANCEL" ? 1 : 0,
+  });
+  return {
+    filename: method === "CANCEL" ? "cancelled.ics" : "invite.ics",
+    content: Buffer.from(ics, "utf8").toString("base64"),
+    contentType: `text/calendar; charset=utf-8; method=${method}`,
+  };
+}
+
+function interviewEmails(
+  iv: InterviewSnapshot,
+  kind: "scheduled" | "cancelled",
+  opts: { timeZone: string; includeCandidate: boolean; replyTo: string | null },
+): EmailToQueue[] {
+  const render = kind === "scheduled" ? interviewScheduled : interviewCancelled;
+  const attachment = calendarFile(iv, kind === "scheduled" ? "REQUEST" : "CANCEL");
+  const base: Omit<InterviewEmailData, "audience" | "recipientName"> = {
+    candidateName: iv.candidate.name,
+    orgName: iv.orgName,
+    jobTitle: iv.jobTitle,
+    interviewTitle: iv.title,
+    start: iv.start,
+    durationMinutes: iv.durationMinutes,
+    timeZone: opts.timeZone,
+    meetingUrl: iv.meetingUrl,
+    interviewerNames: iv.interviewers.map((p) => p.name ?? p.email.split("@")[0]),
+    accent: iv.accent,
+  };
+
+  const emails: EmailToQueue[] = iv.interviewers.map((p) => ({
+    orgId: iv.orgId,
+    template: `interview_${kind}_panel`,
+    to: p.email,
+    email: render({ ...base, audience: "interviewer", recipientName: p.name, applicationUrl: `${site.url}/dashboard/applications/${iv.applicationId}` }),
+    attachments: [attachment],
+    idempotencyKey: `interview.${kind}:${iv.id}:${p.id}`,
+  }));
+
+  if (opts.includeCandidate) {
+    emails.push({
+      orgId: iv.orgId,
+      template: `interview_${kind}_candidate`,
+      to: iv.candidate.email,
+      fromName: via(iv.orgName),
+      replyTo: opts.replyTo,
+      email: render({ ...base, audience: "candidate", recipientName: iv.candidate.name }),
+      attachments: [attachment],
+      idempotencyKey: candidateKey(kind, iv.id),
+    });
+  }
+  return emails;
+}
+
+const candidateKey = (kind: "scheduled" | "cancelled", interviewId: string) => `interview.${kind}:${interviewId}:candidate`;
+
+export function notifyInterviewScheduled(
+  interviewId: string,
+  opts: { timeZone: string; notifyCandidate: boolean; schedulerId: string },
+): Promise<void> {
+  return safely("interview scheduled", async () => {
+    const [iv, [scheduler]] = await Promise.all([loadInterview(interviewId), people([opts.schedulerId])]);
+    if (!iv) return;
+    await queueEmails(
+      interviewEmails(iv, "scheduled", {
+        timeZone: opts.timeZone,
+        includeCandidate: opts.notifyCandidate,
+        replyTo: scheduler?.email ?? null,
+      }),
+    );
+  });
+}
+
+/** Tell the panel, and the candidate only if they were told about the interview. */
+export function notifyInterviewCancelled(iv: InterviewSnapshot, opts: { timeZone: string; cancellerId: string }): Promise<void> {
+  return safely("interview cancelled", async () => {
+    const admin = createAdminClient();
+    const [{ data: told }, [canceller]] = await Promise.all([
+      admin.from("email_outbox").select("id").eq("idempotency_key", candidateKey("scheduled", iv.id)).maybeSingle(),
+      people([opts.cancellerId]),
+    ]);
+    await queueEmails(
+      interviewEmails(iv, "cancelled", {
+        timeZone: opts.timeZone,
+        includeCandidate: Boolean(told),
+        replyTo: canceller?.email ?? null,
+      }),
+    );
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Team invitations
+// ---------------------------------------------------------------------------
+
+export const INVITE_EXPIRES_DAYS = 14;
+
+export function sendInviteEmails(
+  orgId: string,
+  inviterId: string,
+  invites: { email: string; role: InviteRole; url: string }[],
+): Promise<void> {
+  return safely("invite", async () => {
+    const [org, [inviter]] = await Promise.all([loadOrg(orgId), people([inviterId])]);
+    if (!org) return;
+    await queueEmails(
+      invites.map((invite) => ({
+        orgId,
+        template: "team_invite",
+        to: invite.email,
+        replyTo: inviter?.email ?? null,
+        email: teamInvite({
+          inviterName: inviter?.name ?? null,
+          orgName: org.name,
+          role: invite.role,
+          acceptUrl: invite.url,
+          expiresInDays: INVITE_EXPIRES_DAYS,
+        }),
+        // The token is in the URL and is new for every invitation (re-inviting replaces it).
+        idempotencyKey: `invite:${invite.url.split("/").pop()}`,
+      })),
+    );
+  });
+}

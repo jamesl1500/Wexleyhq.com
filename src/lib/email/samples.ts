@@ -1,0 +1,87 @@
+import { site } from "@/lib/marketing/site";
+import {
+  applicationReceived,
+  interviewCancelled,
+  interviewScheduled,
+  newApplication,
+  teamInvite,
+  type InterviewEmailData,
+  type RenderedEmail,
+} from "./templates";
+
+/** Sample data for every template: the /dev/emails preview and the template tests. */
+
+const interview: Omit<InterviewEmailData, "audience" | "recipientName"> = {
+  candidateName: "Ada Lovelace",
+  orgName: "Northwind Labs",
+  jobTitle: "Senior Backend Engineer",
+  interviewTitle: "Technical interview",
+  start: new Date("2026-12-15T19:00:00Z"),
+  durationMinutes: 60,
+  timeZone: "America/New_York",
+  meetingUrl: "https://meet.google.com/abc-defg-hij",
+  interviewerNames: ["Grace Hopper", "Alan Turing"],
+  accent: "#4f46e5",
+};
+
+export const EMAIL_SAMPLES: Record<string, { label: string; render: () => RenderedEmail }> = {
+  application_received: {
+    label: "Candidate: application received",
+    render: () =>
+      applicationReceived({
+        candidateName: "Ada Lovelace",
+        orgName: "Northwind Labs",
+        jobTitle: "Senior Backend Engineer",
+        accent: "#4f46e5",
+        careersUrl: `${site.url}/jobs/northwind`,
+      }),
+  },
+  interview_scheduled_candidate: {
+    label: "Candidate: interview scheduled",
+    render: () => interviewScheduled({ ...interview, audience: "candidate", recipientName: "Ada Lovelace" }),
+  },
+  interview_cancelled_candidate: {
+    label: "Candidate: interview cancelled",
+    render: () => interviewCancelled({ ...interview, audience: "candidate", recipientName: "Ada Lovelace" }),
+  },
+  new_application: {
+    label: "Team: new application",
+    render: () =>
+      newApplication({
+        recipientName: "Grace Hopper",
+        candidateName: "Ada Lovelace",
+        candidateLocation: "London, UK",
+        jobTitle: "Senior Backend Engineer",
+        orgName: "Northwind Labs",
+        accent: "#4f46e5",
+        applicationUrl: `${site.url}/dashboard/applications/sample`,
+        aiFilledCount: 6,
+        hasResume: true,
+      }),
+  },
+  interview_scheduled_panel: {
+    label: "Team: interview scheduled (panel)",
+    render: () =>
+      interviewScheduled({
+        ...interview,
+        audience: "interviewer",
+        recipientName: "Grace Hopper",
+        applicationUrl: `${site.url}/dashboard/applications/sample`,
+      }),
+  },
+  interview_cancelled_panel: {
+    label: "Team: interview cancelled (panel)",
+    render: () => interviewCancelled({ ...interview, audience: "interviewer", recipientName: "Grace Hopper" }),
+  },
+  team_invite: {
+    label: "Team: invitation",
+    render: () =>
+      teamInvite({
+        inviterName: "Grace Hopper",
+        orgName: "Northwind Labs",
+        role: "recruiter",
+        acceptUrl: `${site.url}/invite/sample-token`,
+        expiresInDays: 14,
+      }),
+  },
+};

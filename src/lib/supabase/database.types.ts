@@ -228,6 +228,72 @@ export type Database = {
           },
         ]
       }
+      email_outbox: {
+        Row: {
+          id: string
+          org_id: string | null
+          template: string
+          to_email: string
+          from_name: string | null
+          reply_to: string | null
+          subject: string
+          html: string
+          text: string
+          attachments: Json
+          idempotency_key: string
+          status: string
+          attempts: number
+          last_error: string | null
+          provider_id: string | null
+          send_after: string
+          locked_at: string | null
+          sent_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          org_id?: string | null
+          template: string
+          to_email: string
+          from_name?: string | null
+          reply_to?: string | null
+          subject: string
+          html: string
+          text: string
+          attachments?: Json
+          idempotency_key: string
+          status?: string
+          attempts?: number
+          last_error?: string | null
+          provider_id?: string | null
+          send_after?: string
+          locked_at?: string | null
+          sent_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          org_id?: string | null
+          template?: string
+          to_email?: string
+          from_name?: string | null
+          reply_to?: string | null
+          subject?: string
+          html?: string
+          text?: string
+          attachments?: Json
+          idempotency_key?: string
+          status?: string
+          attempts?: number
+          last_error?: string | null
+          provider_id?: string | null
+          send_after?: string
+          locked_at?: string | null
+          sent_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       interviews: {
         Row: {
           application_id: string
@@ -767,6 +833,10 @@ export type Database = {
       replace_invitations: {
         Args: { p_org: string; p_invites: Json }
         Returns: { email: string; role: Database["public"]["Enums"]["org_role"]; token: string }[]
+      }
+      claim_email_batch: {
+        Args: { p_limit?: number; p_ids?: string[] | null }
+        Returns: Database["public"]["Tables"]["email_outbox"]["Row"][]
       }
       apply_billing_sync: {
         Args: { p_customer: string; p_fetched_at: string; p_account: Json; p_plan: string }

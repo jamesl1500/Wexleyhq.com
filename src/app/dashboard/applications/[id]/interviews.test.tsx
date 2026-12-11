@@ -51,6 +51,8 @@ describe("ScheduleForm", () => {
       durationMinutes: 45,
       interviewerIds: ["u2"],
       meetingUrl: "",
+      notifyCandidate: true,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
   });
 
@@ -138,7 +140,7 @@ describe("InterviewsPanel", () => {
     );
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(cancelInterview).toHaveBeenCalledWith("iv1"));
+    await waitFor(() => expect(cancelInterview).toHaveBeenCalledWith("iv1", Intl.DateTimeFormat().resolvedOptions().timeZone));
 
     await user.click(screen.getByRole("button", { name: /Schedule/ }));
     expect(screen.getByRole("dialog", { name: "Schedule an interview" })).toBeTruthy();

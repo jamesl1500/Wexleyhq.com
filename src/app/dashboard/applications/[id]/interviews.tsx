@@ -159,7 +159,7 @@ export function InterviewsPanel({
                         if (!window.confirm(`Cancel “${iv.title}”? Interviewers lose access if this was their only interview.`)) return;
                         setError(null);
                         startCancel(async () => {
-                          const res = await cancelInterview(iv.id);
+                          const res = await cancelInterview(iv.id, browserTimeZone());
                           if (res.error) setError(res.error);
                           else toast.show({ message: `Cancelled ${iv.title}`, tone: "info" });
                         });
@@ -310,6 +310,7 @@ const scheduleForm = z.object({
   durationMinutes: z.string(),
   interviewerIds: z.array(z.string()).min(1, "Choose at least one interviewer"),
   meetingUrl: z.string().trim().max(500, "Use 500 characters or fewer"),
+  notifyCandidate: z.boolean(),
 });
 type ScheduleValues = z.infer<typeof scheduleForm>;
 
@@ -322,6 +323,14 @@ function defaultWhen() {
 }
 
 const SERVER_FIELD: Record<string, keyof ScheduleValues> = { scheduledAt: "when" };
+
+function browserTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+}
 
 export function ScheduleForm({
   applicationId,
@@ -343,7 +352,7 @@ export function ScheduleForm({
     formState: { errors, isSubmitting },
   } = useForm<ScheduleValues>({
     resolver: zodResolver(scheduleForm),
-    defaultValues: { title: "Interview", when: defaultWhen(), durationMinutes: String(defaultDuration), interviewerIds: [], meetingUrl: "" },
+    defaultValues: { title: "Interview", when: defaultWhen(), durationMinutes: String(defaultDuration), interviewerIds: [], meetingUrl: "", notifyCandidate: true },
   });
   const chosen = useWatch({ control, name: "interviewerIds" });
 
@@ -357,6 +366,9 @@ export function ScheduleForm({
       durationMinutes: Number(v.durationMinutes),
       interviewerIds: v.interviewerIds,
       meetingUrl: v.meetingUrl,
+      notifyCandidate: v.notifyCandidate,
+      // Emails show the time in the scheduler's zone; the calendar invite adapts to each reader.
+      timeZone: browserTimeZone(),
     });
     if (res.fieldErrors) {
       Object.entries(res.fieldErrors).forEach(([k, message], i) =>
@@ -452,6 +464,13 @@ export function ScheduleForm({
         />
         <FieldError message={errors.meetingUrl?.message} />
       </div>
+      <label className="flex items-start gap-2.5 text-sm text-stone-700">
+        <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" {...register("notifyCandidate")} />
+        <span>
+          Email the candidate a calendar invite
+          <span className="block text-xs text-stone-500">Interviewers always get one.</span>
+        </span>
+      </label>
       <div className="flex justify-end gap-2 pt-1">
         <button type="submit" disabled={isSubmitting} className={buttonClass.primary}>
           {isSubmitting ? "Scheduling…" : "Schedule interview"}

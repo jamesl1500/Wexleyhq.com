@@ -79,7 +79,7 @@ describe("TeamForm", () => {
         ],
       }),
     );
-    expect(await screen.findByText("Invitation created.", { exact: false })).toBeTruthy();
+    expect(await screen.findByText("Invitation sent.", { exact: false })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Copy link" }));
     // user-event installs a clipboard stub on setup(); read back what was copied.
     expect(await navigator.clipboard.readText()).toBe("https://app.test/invite/aaa");

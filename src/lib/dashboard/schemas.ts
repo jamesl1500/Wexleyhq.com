@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isTimeZone } from "@/lib/time-zone";
 import { ASSIGNABLE_ROLES } from "./permissions";
 
 /**
@@ -126,6 +127,13 @@ export const noteSchema = z.object({
 
 export const INTERVIEW_DURATIONS = [15, 30, 45, 60, 90, 120] as const;
 
+/** An IANA time zone from the browser; anything unknown falls back to UTC. */
+export const timeZoneSchema = z
+  .string()
+  .max(64)
+  .optional()
+  .transform((v) => (v && isTimeZone(v) ? v : "UTC"));
+
 export const interviewSchema = z.object({
   applicationId: z.uuid(),
   title: z.string().trim().min(1, "Name the interview").max(120, "Use 120 characters or fewer"),
@@ -140,6 +148,10 @@ export const interviewSchema = z.object({
     .transform((v) => v || null)
     .refine((v) => v === null || safeExternalUrl(v) !== null, "Enter a full link, like https://meet.google.com/…")
     .transform((v) => (v === null ? null : safeExternalUrl(v))),
+  /** Send the candidate a calendar invite (interviewers always get one). */
+  notifyCandidate: z.boolean().default(true),
+  /** The scheduler's IANA time zone, for the time written in the emails. */
+  timeZone: timeZoneSchema,
 });
 export type InterviewInput = z.input<typeof interviewSchema>;
 

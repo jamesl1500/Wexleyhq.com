@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryMock } from "../../../test/mocks";
+import type { EmailToQueue } from "./outbox";
+
+const h = vi.hoisted(() => ({
+  db: null as unknown,
+  queued: [] as EmailToQueue[],
+  users: {} as Record<string, string>,
+}));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => h.db }));
+vi.mock("./outbox", () => ({
+  queueEmails: async (emails: EmailToQueue[]) => {
+    h.queued.push(...emails);
+    return emails.map((_, i) => `id${i}`);
+  },
+}));
+
+const { notifyApplicationSubmitted, notifyInterviewCancelled, sendInviteEmails } = await import("./notify");
+
+function setDb(tables: Parameters<typeof createQueryMock>[0]) {
+  const mock = createQueryMock(tables);
+  h.db = Object.assign(mock, {
+    auth: {
+      admin: {
+        getUserById: async (id: string) => ({ data: { user: h.users[id] ? { id, email: h.users[id] } : null } }),
+      },
+    },
+  });
+  return mock;
+}
+
+const org = { id: "org1", name: "Acme", slug: "acme", branding: { accent: "indigo" } };
+const application = {
+  id: "app1",
+  org_id: "org1",
+  job_id: "job1",
+  candidate_id: "cand1",
+  resume_id: "res1",
+  ai_prefilled_fields: ["full_name", "email"],
+};
+
+beforeEach(() => {
+  h.queued = [];
+  h.users = { creator: "creator@acme.co", owner: "owner@acme.co", admin: "admin@acme.co", iv: "iv@acme.co" };
+});
+
+describe("notifyApplicationSubmitted", () => {
+  const tables = (createdBy: string | null) => ({
+    applications: { data: application },
+    candidates: { data: { full_name: "Ada Lovelace", email: "ada@example.com", location: "London" } },
+    jobs: { data: { title: "Engineer", created_by: createdBy } },
+    organizations: { data: org },
+    org_members: {
+      data: [
+        { user_id: "creator", role: "recruiter" },
+        { user_id: "owner", role: "owner" },
+        { user_id: "admin", role: "admin" },
+        { user_id: "iv", role: "interviewer" },
+      ],
+    },
+    profiles: { data: [{ id: "creator", full_name: "Sam Rivera" }] },
+  });
+
+  it("confirms to the candidate and alerts whoever posted the job", async () => {
+    setDb(tables("creator"));
+    await notifyApplicationSubmitted("app1");
+
+    expect(h.queued.map((e) => [e.template, e.to, e.idempotencyKey])).toEqual([
+      ["application_received", "ada@example.com", "application.received:app1"],
+      ["new_application", "creator@acme.co", "application.new:app1:creator"],
+    ]);
+    expect(h.queued[0].fromName).toBe("Acme via Wexley");
+    expect(h.queued[1].email.text).toContain("Hi Sam,");
+    expect(h.queued[1].email.text).toContain("/dashboard/applications/app1");
+  });
+
+  it("falls back to owners and admins when the job's creator has left", async () => {
+    setDb(tables("someone-gone"));
+    await notifyApplicationSubmitted("app1");
+    expect(h.queued.slice(1).map((e) => e.to)).toEqual(["owner@acme.co", "admin@acme.co"]);
+  });
+
+  it("never throws, even when the database does", async () => {
+    h.db = { from: () => { throw new Error("db down"); } };
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(notifyApplicationSubmitted("app1")).resolves.toBeUndefined();
+    expect(spy).toHaveBeenCalled();
+    expect(h.queued).toEqual([]);
+  });
+});
+
+describe("notifyInterviewCancelled", () => {
+  const snapshot = {
+    id: "iv1",
+    orgId: "org1",
+    orgName: "Acme",
+    accent: "#4f46e5",
+    applicationId: "app1",
+    title: "Intro",
+    start: new Date("2026-12-15T19:00:00Z"),
+    durationMinutes: 30,
+    meetingUrl: null,
+    jobTitle: "Engineer",
+    candidate: { name: "Ada", email: "ada@example.com" },
+    interviewers: [{ id: "iv", email: "iv@acme.co", name: "Ivy" }],
+  };
+
+  it("tells the candidate only if they were told about the interview", async () => {
+    setDb({ email_outbox: { data: null }, profiles: { data: [] } });
+    await notifyInterviewCancelled(snapshot, { timeZone: "UTC", cancellerId: "owner" });
+    expect(h.queued.map((e) => e.to)).toEqual(["iv@acme.co"]);
+
+    h.queued = [];
+    setDb({ email_outbox: { data: { id: "sent" } }, profiles: { data: [] } });
+    await notifyInterviewCancelled(snapshot, { timeZone: "UTC", cancellerId: "owner" });
+    expect(h.queued.map((e) => e.to)).toEqual(["iv@acme.co", "ada@example.com"]);
+    const candidate = h.queued[1];
+    expect(candidate.replyTo).toBe("owner@acme.co");
+    expect(candidate.idempotencyKey).toBe("interview.cancelled:iv1:candidate");
+    const ics = Buffer.from(candidate.attachments![0].content, "base64").toString();
+    expect(ics).toContain("METHOD:CANCEL");
+    expect(ics).toContain("UID:interview-iv1@wexleyhq.com");
+  });
+});
+
+describe("sendInviteEmails", () => {
+  it("emails each invitee once per invitation token, replying to the inviter", async () => {
+    setDb({ organizations: { data: org }, profiles: { data: [{ id: "owner", full_name: "Olive Owner" }] } });
+    await sendInviteEmails("org1", "owner", [{ email: "new@x.co", role: "interviewer", url: "https://app.test/invite/tok123" }]);
+    expect(h.queued).toHaveLength(1);
+    expect(h.queued[0]).toMatchObject({ to: "new@x.co", replyTo: "owner@acme.co", idempotencyKey: "invite:tok123" });
+    expect(h.queued[0].email.subject).toBe("Olive Owner invited you to join Acme on Wexley");
+  });
+});

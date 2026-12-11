@@ -1,5 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
+import { after } from "next/server";
+import { sendInviteEmails } from "@/lib/email/notify";
 import { planLimitMessage } from "@/lib/billing/plans";
 import { site } from "@/lib/marketing/site";
 import { createClient } from "@/lib/supabase/server";
@@ -48,9 +50,8 @@ export async function createInvites(
   }
 
   const origin = await appOrigin();
-  // TODO: email each invitee (Resend/Postmark from a background job). Until then
-  // admins share the links shown in the app.
-  return {
-    invites: data.map((i) => ({ email: i.email, role: i.role as InviteRole, url: `${origin}/invite/${i.token}` })),
-  };
+  const invites = data.map((i) => ({ email: i.email, role: i.role as InviteRole, url: `${origin}/invite/${i.token}` }));
+  // Each invitee gets an email; the links are also shown in the app to share directly.
+  after(() => sendInviteEmails(orgId, inviterId, invites));
+  return { invites };
 }

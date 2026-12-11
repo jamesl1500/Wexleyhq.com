@@ -69,6 +69,6 @@ function withCookies(redirect: NextResponse, from: NextResponse) {
 export const config = {
   matcher: [
     // Skip static assets, images, SEO files, the public apply and lead APIs, and the Stripe webhook.
-    "/((?!_next/static|_next/image|favicon.ico|api/apply|api/leads|api/stripe/webhook|robots.txt|sitemap.xml|opengraph-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/apply|api/leads|api/stripe/webhook|api/cron|robots.txt|sitemap.xml|opengraph-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };
