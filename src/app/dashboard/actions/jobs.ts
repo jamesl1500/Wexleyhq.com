@@ -22,7 +22,7 @@ function jobColumns(job: JobOutput) {
     salary_max: job.salaryMax,
     salary_currency: job.salaryCurrency,
     description: job.description,
-    form_schema: toFormSchema(job.questions),
+    form_schema: toFormSchema(job.questions, job.demographics),
   };
 }
 

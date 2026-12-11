@@ -7,6 +7,12 @@ import { cx } from "@/components/marketing/ui";
 import { createClient } from "@/lib/supabase/client";
 import type { JobQuestion, StandardField } from "@/lib/jobs/form-schema";
 import { validateAnswers } from "@/lib/apply/answers";
+import {
+  DEMOGRAPHIC_QUESTIONS,
+  NO_DEMOGRAPHICS,
+  validateDemographics,
+  type DemographicsConfig,
+} from "@/lib/jobs/demographics";
 import { clearDraft, loadDraft, saveDraft, type DraftValues } from "@/lib/apply/draft";
 import {
   MAX_RESUME_BYTES,
@@ -31,6 +37,8 @@ type ResumeState =
 type Values = {
   fields: Record<StandardField, string>;
   answers: Record<string, string>;
+  /** Voluntary self-identification. Never saved in the draft. */
+  demographics: Record<string, string>;
 };
 
 type FieldDef = { key: StandardField; label: string; type?: string; required?: boolean; autoComplete?: string; placeholder?: string };
@@ -51,10 +59,11 @@ const ACCEPT = ".pdf,.docx,application/pdf,application/vnd.openxmlformats-office
 
 const answerKey = (id: string) => `q_${id}`;
 
-function emptyValues(questions: JobQuestion[]): Values {
+function emptyValues(questions: JobQuestion[], demographics: DemographicsConfig): Values {
   return {
     fields: Object.fromEntries(FIELD_DEFS.map((f) => [f.key, ""])) as Record<StandardField, string>,
     answers: Object.fromEntries(questions.map((q) => [answerKey(q.id), ""])),
+    demographics: Object.fromEntries(demographics.fields.map((f) => [f, ""])),
   };
 }
 
@@ -63,10 +72,11 @@ function toAnswerIds(answers: Record<string, string>): Record<string, string> {
 }
 
 /** The same rules the server applies: the contract's field schema plus the job's questions. */
-export function applyResolver(questions: JobQuestion[]): Resolver<Values> {
+export function applyResolver(questions: JobQuestion[], demographics: DemographicsConfig = NO_DEMOGRAPHICS): Resolver<Values> {
   return async (values) => {
     const fieldErrors: Record<string, { type: string; message: string }> = {};
     const answerErrors: Record<string, { type: string; message: string }> = {};
+    const demographicErrors: Record<string, { type: string; message: string }> = {};
 
     const parsed = submitRequest.shape.fields.safeParse(values.fields);
     if (!parsed.success) {
@@ -83,9 +93,15 @@ export function applyResolver(questions: JobQuestion[]): Resolver<Values> {
       }
     }
 
+    const eeo = validateDemographics(demographics, values.demographics ?? {});
+    if (!eeo.ok) {
+      for (const [field, message] of Object.entries(eeo.errors)) demographicErrors[field] = { type: "validate", message };
+    }
+
     const errors: Record<string, unknown> = {};
     if (Object.keys(fieldErrors).length) errors.fields = fieldErrors;
     if (Object.keys(answerErrors).length) errors.answers = answerErrors;
+    if (Object.keys(demographicErrors).length) errors.demographics = demographicErrors;
     return Object.keys(errors).length
       ? { values: {}, errors: errors as FieldErrors<Values> }
       : { values, errors: {} };
@@ -96,7 +112,7 @@ class RequestError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    readonly details?: { fields?: Record<string, string>; answers?: Record<string, string> },
+    readonly details?: { fields?: Record<string, string>; answers?: Record<string, string>; demographics?: Record<string, string> },
   ) {
     super(message);
   }
@@ -121,6 +137,7 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
 type ApplyFormProps = {
   jobId: string;
   questions: JobQuestion[];
+  demographics?: DemographicsConfig;
   orgName: string;
   jobTitle: string;
   careersHref: string;
@@ -137,8 +154,8 @@ export function ApplyForm(props: ApplyFormProps) {
   return <ApplyFormInner key={hydrated ? "client" : "server"} canUseDraft={hydrated} {...props} />;
 }
 
-function withDraft(questions: JobQuestion[], draft: DraftValues | null): Values {
-  const values = emptyValues(questions);
+function withDraft(questions: JobQuestion[], demographics: DemographicsConfig, draft: DraftValues | null): Values {
+  const values = emptyValues(questions, demographics);
   if (!draft) return values;
   for (const key of Object.keys(values.fields) as StandardField[]) values.fields[key] = draft.fields[key] ?? "";
   for (const key of Object.keys(values.answers)) values.answers[key] = draft.answers[key] ?? "";
@@ -148,14 +165,15 @@ function withDraft(questions: JobQuestion[], draft: DraftValues | null): Values 
 function ApplyFormInner({
   jobId,
   questions,
+  demographics = NO_DEMOGRAPHICS,
   orgName,
   jobTitle,
   careersHref,
   canUseDraft,
 }: ApplyFormProps & { canUseDraft: boolean }) {
   const [draft] = useState(() => (canUseDraft ? loadDraft(jobId) : null));
-  const resolver = useMemo(() => applyResolver(questions), [questions]);
-  const [defaults] = useState(() => withDraft(questions, draft));
+  const resolver = useMemo(() => applyResolver(questions, demographics), [questions, demographics]);
+  const [defaults] = useState(() => withDraft(questions, demographics, draft));
   const {
     register,
     handleSubmit,
@@ -192,7 +210,7 @@ function ApplyFormInner({
 
   function startOver() {
     clearDraft(jobId);
-    reset(emptyValues(questions));
+    reset(emptyValues(questions, demographics));
     setPrefilled(new Set());
     setRestored(false);
   }
@@ -285,6 +303,7 @@ function ApplyFormInner({
       resumeId,
       fields: data.fields,
       answers: toAnswerIds(data.answers),
+      demographics: data.demographics ?? {},
       aiPrefilled: [...prefilled],
     };
 
@@ -305,6 +324,11 @@ function ApplyFormInner({
         setError(name, { type: "server", message });
         names.push(name);
       }
+      for (const [field, message] of Object.entries(details?.demographics ?? {})) {
+        const name = `demographics.${field}` as FieldPath<Values>;
+        setError(name, { type: "server", message });
+        names.push(name);
+      }
       if (err instanceof RequestError && err.status === 409 && /resume/i.test(err.message)) removeResume();
       setFormError(err instanceof Error ? err.message : "Something went wrong.");
       if (names[0]) setFocus(names[0]);
@@ -319,9 +343,14 @@ function ApplyFormInner({
   const labels = new Map<string, string>([
     ...FIELD_DEFS.map((f) => [`fields.${f.key}`, f.label] as [string, string]),
     ...questions.map((q) => [`answers.${answerKey(q.id)}`, q.label] as [string, string]),
+    ...demographics.fields.map((f) => [`demographics.${f}`, DEMOGRAPHIC_QUESTIONS[f].label] as [string, string]),
   ]);
   const errorList: [string, string][] = [];
-  for (const [scope, group] of [["fields", errors.fields], ["answers", errors.answers]] as const) {
+  for (const [scope, group] of [
+    ["fields", errors.fields],
+    ["answers", errors.answers],
+    ["demographics", errors.demographics],
+  ] as const) {
     for (const [key, error] of Object.entries(group ?? {}) as [string, { message?: unknown } | undefined][]) {
       if (typeof error?.message === "string") errorList.push([`${scope}.${key}`, error.message]);
     }
@@ -383,6 +412,58 @@ function ApplyFormInner({
                 length={values.answers?.[key]?.length ?? 0}
                 registration={register(`answers.${key}`, { onChange: () => unmark(marker) })}
               />
+            );
+          })}
+        </fieldset>
+      )}
+
+      {demographics.fields.length > 0 && (
+        <fieldset disabled={busy} className="space-y-6 rounded-xl bg-stone-50 p-5 ring-1 ring-stone-200">
+          <legend className="float-left w-full text-sm font-semibold text-stone-900">Voluntary self-identification</legend>
+          <div className="clear-both">
+            <p className="text-sm text-stone-600">
+              {orgName} is an equal opportunity employer and asks these questions to understand who applies. Answering is voluntary and
+              won&apos;t affect your application. Your answers are kept separately and aren&apos;t shown to the people reviewing it.
+              {demographics.require_response && " Please choose an option for each, including “I don't wish to answer”."}
+            </p>
+          </div>
+          {demographics.fields.map((field) => {
+            const question = DEMOGRAPHIC_QUESTIONS[field];
+            const id = `eeo_${field}`;
+            const error = errors.demographics?.[field]?.message;
+            return (
+              <fieldset key={field} aria-describedby={error ? `${id}-error` : undefined}>
+                <legend className="flex items-center gap-2 text-sm font-medium text-stone-800">
+                  {question.label}
+                  {demographics.require_response && (
+                    <span className="text-stone-400" aria-hidden="true">
+                      *
+                    </span>
+                  )}
+                </legend>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {question.options.map((option, i) => (
+                    <label
+                      key={option.value}
+                      className="flex items-start gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800 transition has-checked:border-(--accent,#1c1917) has-checked:ring-1 has-checked:ring-(--accent,#1c1917)"
+                    >
+                      <input
+                        id={i === 0 ? id : undefined}
+                        type="radio"
+                        value={option.value}
+                        {...register(`demographics.${field}`)}
+                        className="mt-0.5 accent-(--accent,#1c1917)"
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
+                {error && (
+                  <p id={`${id}-error`} className="mt-1.5 animate-fade-in text-sm text-red-700">
+                    {error}
+                  </p>
+                )}
+              </fieldset>
             );
           })}
         </fieldset>

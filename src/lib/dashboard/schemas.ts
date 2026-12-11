@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEMOGRAPHIC_FIELDS, demographicsConfigSchema } from "@/lib/jobs/demographics";
 import { isTimeZone } from "@/lib/time-zone";
 import { ASSIGNABLE_ROLES } from "./permissions";
 
@@ -98,6 +99,17 @@ export const jobSchema = z
     salaryCurrency: z.enum(CURRENCIES),
     description: z.string().trim().max(20000, "Use 20,000 characters or fewer"),
     questions: z.array(questionInput).max(50, "Up to 50 questions"),
+    demographics: z
+      .object({
+        // A checkbox group sends false (none ticked) or a lone string in some browsers' form data.
+        fields: z.preprocess(
+          (v) => (Array.isArray(v) ? v : typeof v === "string" ? [v] : []),
+          z.array(z.enum(DEMOGRAPHIC_FIELDS)).max(DEMOGRAPHIC_FIELDS.length),
+        ),
+        // Disabled checkboxes come through as undefined.
+        requireResponse: z.boolean().optional().transform((v) => v ?? false),
+      })
+      .default({ fields: [], requireResponse: false }),
   })
   .superRefine((job, ctx) => {
     if (job.salaryMin !== null && job.salaryMax !== null && job.salaryMax < job.salaryMin) {
@@ -226,10 +238,15 @@ export function assignQuestionIds(questions: { id: string; label: string }[]): s
   });
 }
 
-/** Build the jobs.form_schema value from validated questions. */
-export function toFormSchema(questions: JobOutput["questions"]) {
+/** Build the jobs.form_schema value from validated questions and self-identification settings. */
+export function toFormSchema(
+  questions: JobOutput["questions"],
+  demographics: JobOutput["demographics"] = { fields: [], requireResponse: false },
+) {
   const ids = assignQuestionIds(questions);
+  const eeo = demographicsConfigSchema.parse({ fields: demographics.fields, require_response: demographics.requireResponse });
   return {
+    ...(eeo.fields.length ? { demographics: eeo } : {}),
     questions: questions.map((q, i) => ({
       id: ids[i],
       label: q.label,

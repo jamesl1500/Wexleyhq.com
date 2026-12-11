@@ -122,6 +122,16 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
   6. Locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`, and use the `whsec_…` it prints.
 - **Tax:** Stripe Tax isn't enabled. Before turning on `automatic_tax`, add tax registrations in Stripe, or no tax is collected.
 
+## Legal and self-identification questions
+
+- **Common legal questions:** the job editor's *Application questions* section has one-click presets for work authorization, visa sponsorship and being 18 or older. They're added as required yes/no questions that AI never answers from a resume. They're ordinary questions: visible to the team, and editable to fit where you hire.
+- **Voluntary self-identification (EEO):** each job can ask about gender, race or ethnicity, veteran status and disability status. These appear in their own section of the apply form. The categories follow the US EEO-1 and VEVRAA/Section 503 forms; federal contractors must also use the official OFCCP CC-305 disability form text, which this doesn't reproduce.
+  - **Voluntary by design:** every question includes "I don't wish to answer". *Require a response* means the candidate has to pick something, and declining counts; answering can't be made compulsory.
+  - **Stored apart:** answers go to `application_demographics`, never to `applications.answers`. RLS is on with no policies and table grants are revoked, so no staff role can read a row. Answers never reach AI, the candidate's draft, the candidate portal or the application page. They're deleted with the application.
+  - **Reporting:** `demographics_summary(org, job?)` returns totals to owners and admins only (null for anyone else). The job page shows them once at least 5 candidates have responded for that job.
+  - **Settings:** stored in `jobs.form_schema.demographics` (`fields`, `require_response`). A bad value turns the section off and never breaks the form.
+- **Outside the US:** these categories are US-specific. Elsewhere, for example under the GDPR, this is special category data with its own rules; check before turning it on.
+
 ## Candidate portal
 
 Candidates follow their applications at `/candidate`.
@@ -181,7 +191,7 @@ npm run test:watch  # Vitest, watch mode
 
 - **Unit tests** (`src/**/*.test.ts`, Node): redirect safety, error mapping, slugs, every zod schema, the auth and onboarding Server Functions, the invite actions, the `/auth/confirm` route and the proxy. Supabase, `next/navigation` and `next/headers` are mocked (`test/mocks.ts`), so no network or real project is touched.
 - **Component tests** (`*.test.tsx`, jsdom): the sign-up, workspace and team forms with react-hook-form, including server field errors mapped onto fields. Also the pipeline board (drag and drop, undo, filtering), the interview scheduler and scorecard forms, and the command palette.
-- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`): run against a real project. They cover:
+- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`, `demographics.sql`): run against a real project. They cover:
   - onboarding RPCs and tenant isolation;
   - interviewer visibility and `move_application`;
   - the team directory and summaries;
@@ -190,7 +200,8 @@ npm run test:watch  # Vitest, watch mode
   - plan limits, organization column grants, billing privacy, `org_usage` and `leave_organization`;
   - the email outbox: idempotency, claiming and access (`email_outbox.sql`);
   - the candidate portal: verified-email matching, no leaks of internal data, responses, withdrawals, edits and the staff write guard (`portal.sql`);
-  - matching team emails for the apply check (`team_apply.sql`). Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
+  - matching team emails for the apply check (`team_apply.sql`);
+  - self-identification storage, privacy and admin-only totals (`demographics.sql`). Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
 
 ## Before launch
 

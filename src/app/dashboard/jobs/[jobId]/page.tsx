@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
 import { Alert } from "@/components/auth/form";
+import { DemographicsSummary } from "@/components/dashboard/demographics-summary";
 import { EmptyState, JobStatusBadge, PageHeader, Skeleton, buttonClass } from "@/components/dashboard/ui";
 import { requireRole } from "@/lib/dashboard/context";
 import { plural } from "@/lib/dashboard/format";
-import { canManageJobs, canMoveCandidates } from "@/lib/dashboard/permissions";
+import { canManageJobs, canMoveCandidates, isAdmin } from "@/lib/dashboard/permissions";
 import { BOARD_LIMIT, getBoard } from "@/lib/dashboard/queries";
 import { Board } from "./board";
 import { JobStatusActions } from "./job-status";
@@ -88,6 +89,12 @@ async function JobBoard({
         />
       ) : (
         <Board stages={stages} applications={applications} canMove={canMoveCandidates(org.role)} now={new Date().toISOString()} />
+      )}
+
+      {isAdmin(org.role) && (
+        <Suspense fallback={null}>
+          <DemographicsSummary orgId={org.orgId} jobId={job.id} />
+        </Suspense>
       )}
     </>
   );

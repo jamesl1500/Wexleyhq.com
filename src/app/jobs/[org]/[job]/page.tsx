@@ -110,6 +110,7 @@ async function JobDetail({ params }: { params: Params }) {
               <ApplyForm
                 jobId={job.id}
                 questions={job.form.questions}
+                demographics={job.form.demographics}
                 orgName={org.name}
                 jobTitle={job.title}
                 careersHref={`/jobs/${org.slug}`}

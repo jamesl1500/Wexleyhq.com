@@ -46,6 +46,43 @@ async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(input("Years of experience"), "5");
 }
 
+describe("ApplyForm self-identification", () => {
+  beforeEach(() => {
+    replies = { "/api/apply/submit": { status: 201, body: { applicationId: "app-1" } } };
+    vi.stubGlobal("fetch", fetchMock);
+    localStorage.clear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks only what the job enables, requires a response when set, and never drafts the answers", async () => {
+    render(
+      <ApplyForm
+        jobId={JOB}
+        questions={questions}
+        demographics={{ fields: ["gender", "veteran_status"], require_response: true }}
+        orgName="Acme"
+        jobTitle="Engineer"
+        careersHref="/jobs/acme"
+      />,
+    );
+    const user = userEvent.setup();
+    expect(screen.getByText("Voluntary self-identification")).toBeTruthy();
+    expect(screen.queryByText("Disability status")).toBeNull();
+
+    await fillRequired(user);
+    await user.click(screen.getAllByLabelText("I don't wish to answer")[0]);
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+    expect((await screen.findAllByText("Choose an option, or “I don't wish to answer”.")).length).toBeGreaterThan(0);
+    expect(sentBody("/api/apply/submit")).toBeUndefined();
+
+    await user.click(screen.getByLabelText("I am not a protected veteran"));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+    await waitFor(() => expect(sentBody("/api/apply/submit")).toBeTruthy());
+    expect(sentBody("/api/apply/submit").demographics).toEqual({ gender: "declined", veteran_status: "not_protected_veteran" });
+    expect(JSON.stringify(localStorage)).not.toContain("not_protected_veteran");
+  });
+});
+
 describe("ApplyForm", () => {
   beforeEach(() => {
     localStorage.clear();
