@@ -27,6 +27,7 @@ export type Database = {
           status: string | null
           stripe_customer_id: string
           stripe_subscription_id: string | null
+          synced_at: string | null
           trial_end: string | null
           updated_at: string
         }
@@ -41,6 +42,7 @@ export type Database = {
           status?: string | null
           stripe_customer_id: string
           stripe_subscription_id?: string | null
+          synced_at?: string | null
           trial_end?: string | null
           updated_at?: string
         }
@@ -55,6 +57,7 @@ export type Database = {
           status?: string | null
           stripe_customer_id?: string
           stripe_subscription_id?: string | null
+          synced_at?: string | null
           trial_end?: string | null
           updated_at?: string
         }
@@ -760,6 +763,14 @@ export type Database = {
       leave_organization: {
         Args: { p_org: string }
         Returns: undefined
+      }
+      replace_invitations: {
+        Args: { p_org: string; p_invites: Json }
+        Returns: { email: string; role: Database["public"]["Enums"]["org_role"]; token: string }[]
+      }
+      apply_billing_sync: {
+        Args: { p_customer: string; p_fetched_at: string; p_account: Json; p_plan: string }
+        Returns: string | null
       }
       org_usage: {
         Args: { p_org: string }

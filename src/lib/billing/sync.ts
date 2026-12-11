@@ -47,7 +47,9 @@ export function entitlementFor(sub: Stripe.Subscription | null): { plan: PlanId;
 /**
  * Re-read a customer's subscriptions from Stripe and store the result. Always
  * fetching the current state (instead of trusting the event payload) makes
- * out-of-order and repeated webhook deliveries harmless.
+ * repeated webhook deliveries harmless, and apply_billing_sync() drops any sync
+ * that read Stripe before the one already stored, so concurrent or out-of-order
+ * syncs can't overwrite newer state with older.
  * Returns the workspace id, or null if the customer isn't one of ours.
  */
 export async function syncCustomer(stripe: Stripe, customerId: string, admin: Admin = createAdminClient()): Promise<string | null> {
@@ -59,19 +61,17 @@ export async function syncCustomer(stripe: Stripe, customerId: string, admin: Ad
   if (error) throw error;
   if (!account) return null;
 
+  // Taken before the read: a sync that started later saw at least this much.
+  const fetchedAt = new Date().toISOString();
   const subs = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 20 });
   const { plan, row } = entitlementFor(pickSubscription(subs.data));
 
-  const { error: updateError } = await admin.from("billing_accounts").update(row).eq("org_id", account.org_id);
-  if (updateError) throw updateError;
-
-  // Enterprise is set by hand under a contract; Stripe never changes it.
-  const { error: planError } = await admin
-    .from("organizations")
-    .update({ plan })
-    .eq("id", account.org_id)
-    .neq("plan", "enterprise");
-  if (planError) throw planError;
-
-  return account.org_id;
+  const { data: orgId, error: syncError } = await admin.rpc("apply_billing_sync", {
+    p_customer: customerId,
+    p_fetched_at: fetchedAt,
+    p_account: row,
+    p_plan: plan,
+  });
+  if (syncError) throw syncError;
+  return orgId ?? account.org_id;
 }

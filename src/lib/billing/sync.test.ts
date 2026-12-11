@@ -80,24 +80,34 @@ describe("entitlementFor", () => {
 describe("syncCustomer", () => {
   const stripe = (subs: Stripe.Subscription[]) =>
     ({ subscriptions: { list: vi.fn().mockResolvedValue({ data: subs }) } }) as unknown as Stripe;
+  const admin = (rpc = vi.fn().mockResolvedValue({ data: ORG, error: null })) => {
+    const db = createQueryMock({ billing_accounts: { data: { org_id: ORG } } });
+    return { from: db.from, rpc, db };
+  };
 
-  it("stores the subscription and sets the plan, never touching Enterprise", async () => {
-    const db = createQueryMock({ billing_accounts: [{ data: { org_id: ORG } }, { data: null }], organizations: { data: null } });
+  it("stores the subscription through the ordered sync, stamped before the Stripe read", async () => {
     const client = stripe([sub()]);
-    expect(await syncCustomer(client, "cus_1", db as never)).toBe(ORG);
+    const a = admin();
+    const before = Date.now();
+    expect(await syncCustomer(client, "cus_1", a as never)).toBe(ORG);
     expect(client.subscriptions.list).toHaveBeenCalledWith({ customer: "cus_1", status: "all", limit: 20 });
-    expect(db.calls[1].ops[0][0]).toBe("update");
-    expect(db.calls[2].ops).toEqual([
-      ["update", [{ plan: "growth" }]],
-      ["eq", ["id", ORG]],
-      ["neq", ["plan", "enterprise"]],
-    ]);
+    const [fn, args] = a.rpc.mock.calls[0];
+    expect(fn).toBe("apply_billing_sync");
+    expect(args).toMatchObject({ p_customer: "cus_1", p_plan: "growth", p_account: { status: "active", price_id: "price_m" } });
+    expect(Date.parse(args.p_fetched_at)).toBeGreaterThanOrEqual(before - 1000);
   });
 
   it("ignores customers that aren't ours", async () => {
-    const db = createQueryMock();
     const client = stripe([]);
-    expect(await syncCustomer(client, "cus_unknown", db as never)).toBeNull();
+    const db = createQueryMock();
+    const rpc = vi.fn();
+    expect(await syncCustomer(client, "cus_unknown", { from: db.from, rpc } as never)).toBeNull();
     expect(client.subscriptions.list).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("surfaces database errors so the webhook retries", async () => {
+    const a = admin(vi.fn().mockResolvedValue({ data: null, error: new Error("db down") }));
+    await expect(syncCustomer(stripe([]), "cus_1", a as never)).rejects.toThrow("db down");
   });
 });

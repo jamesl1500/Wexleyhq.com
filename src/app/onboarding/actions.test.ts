@@ -185,18 +185,13 @@ describe("inviteTeam", () => {
     ).toEqual({ fieldErrors: { "invites.1.email": "Already on the list" } });
   });
 
-  it("replaces open invites, inserts new ones and returns links on the request origin", async () => {
-    state.db = createQueryMock({
-      org_invitations: [
-        { data: null, error: null },
-        {
-          data: [
-            { email: "grace@x.co", role: "recruiter", token: "a".repeat(64) },
-            { email: "linus@x.co", role: "interviewer", token: "b".repeat(64) },
-          ],
-          error: null,
-        },
+  it("replaces open invites in one call and returns links on the request origin", async () => {
+    state.rpc.mockResolvedValue({
+      data: [
+        { email: "grace@x.co", role: "recruiter", token: "a".repeat(64) },
+        { email: "linus@x.co", role: "interviewer", token: "b".repeat(64) },
       ],
+      error: null,
     });
 
     const result = await inviteTeam({
@@ -213,43 +208,39 @@ describe("inviteTeam", () => {
         { email: "linus@x.co", role: "interviewer", url: `https://app.test/invite/${"b".repeat(64)}` },
       ],
     });
-
-    const [del, ins] = state.db.calls;
-    expect(del.ops).toEqual([
-      ["delete", []],
-      ["eq", ["org_id", "org-1"]],
-      ["is", ["accepted_at", null]],
-      ["in", ["email", ["grace@x.co", "linus@x.co"]]],
-    ]);
-    expect(ins.ops[0]).toEqual([
-      "insert",
-      [
-        [
-          { org_id: "org-1", email: "grace@x.co", role: "recruiter", invited_by: "user-1" },
-          { org_id: "org-1", email: "linus@x.co", role: "interviewer", invited_by: "user-1" },
-        ],
+    expect(state.rpc).toHaveBeenCalledWith("replace_invitations", {
+      p_org: "org-1",
+      p_invites: [
+        { email: "grace@x.co", role: "recruiter" },
+        { email: "linus@x.co", role: "interviewer" },
       ],
-    ]);
-    expect(ins.ops[1]).toEqual(["select", ["email, role, token"]]);
+    });
+    expect(state.db.calls).toHaveLength(0);
   });
 
-  it("uses the first admin workspace when the user isn't an owner", async () => {
-    state.memberships = [
-      { ...owner, orgId: "org-a", role: "interviewer" },
-      { ...owner, orgId: "org-b", role: "admin" },
-    ];
-    state.db = createQueryMock({ org_invitations: [{}, { data: [] }] });
+  it("only invites into the workspace the user owns", async () => {
+    state.memberships = [{ ...owner, orgId: "org-a", role: "admin" }, { ...owner, orgId: "org-b" }];
+    state.rpc.mockResolvedValue({ data: [], error: null });
     await inviteTeam({ invites: [{ email: "g@x.co", role: "recruiter" }] });
-    expect(state.db.calls[0].ops).toContainEqual(["eq", ["org_id", "org-b"]]);
+    expect(state.rpc).toHaveBeenCalledWith("replace_invitations", expect.objectContaining({ p_org: "org-b" }));
+
+    state.memberships = [{ ...owner, orgId: "org-a", role: "admin" }];
+    expect(await redirectOf(inviteTeam({ invites: [{ email: "g@x.co", role: "recruiter" }] }))).toBe("/onboarding/workspace");
+  });
+
+  it("explains seat limits and existing members", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "53400", message: "Your plan allows 3 seats" } });
+    expect((await inviteTeam({ invites: [{ email: "g@x.co", role: "recruiter" }] })).error).toMatch(/^Your plan allows 3 seats\./);
+    state.rpc.mockResolvedValue({ data: null, error: { code: "23505", hint: "member", details: "g@x.co", message: "Already a member" } });
+    expect(await inviteTeam({ invites: [{ email: "g@x.co", role: "recruiter" }] })).toEqual({ error: "g@x.co is already in this workspace." });
   });
 
   it("reports insert failures (e.g. RLS) without leaking details", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    state.db = createQueryMock({
-      org_invitations: [{}, { data: null, error: { code: "42501", message: "row-level security" } }],
-    });
+    state.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "row-level security" } });
     expect(await inviteTeam({ invites: [{ email: "g@x.co", role: "recruiter" }] })).toEqual({
       error: "We couldn't create those invitations. Please try again.",
     });
   });
 });
+

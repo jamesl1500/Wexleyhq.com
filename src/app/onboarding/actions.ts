@@ -85,7 +85,9 @@ export type InviteResult = StepResult & { invites?: CreatedInvite[] };
 
 export async function inviteTeam(input: unknown): Promise<InviteResult> {
   const user = await userOrLogin("/onboarding/team");
-  const org = (await getMemberships()).find((m) => m.role === "owner" || m.role === "admin");
+  // The workspace created in step 2: onboarding allows one owned workspace.
+  // (Admins of other workspaces invite people from the dashboard instead.)
+  const org = (await getMemberships()).find((m) => m.role === "owner");
   if (!org) redirect("/onboarding/workspace");
 
   const parsed = inviteSchema.safeParse(input);

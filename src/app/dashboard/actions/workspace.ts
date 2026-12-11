@@ -87,6 +87,7 @@ export async function leaveWorkspace(): Promise<WorkspaceActionResult> {
   const { error } = await supabase.rpc("leave_organization", { p_org: ctx.org.orgId });
   if (error) {
     if (error.code === "42501") return { error: "Owners can't leave their workspace." };
+    if (error.code === "P0002") return { error: "You're no longer a member of this workspace." };
     console.error("leave workspace failed", error);
     return { error: "We couldn't remove you. Please try again." };
   }

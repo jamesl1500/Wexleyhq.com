@@ -19,11 +19,16 @@ describe("safeNext", () => {
     ["relative path without slash", "dashboard"],
     ["empty string", ""],
     ["over 512 characters", `/${"a".repeat(512)}`],
+    ["tab after the slash", "/\t/evil.com"],
+    ["newline after the slash", "/\n/evil.com"],
+    ["carriage return", "/\r\n/evil.com"],
+    ["backslash after a tab", "/\t\\evil.com"],
+    ["DEL character", "/\u007f/evil.com"],
   ])("rejects %s", (_label, input) => {
     expect(safeNext(input)).toBe("/dashboard");
   });
 
-  it.each(["/login", "/login?next=/x", "/signup", "/signup/whatever", "/auth/confirm?code=1"])(
+  it.each(["/login", "/login?next=/x", "/signup", "/signup/whatever", "/auth/confirm?code=1", "/./login", "/x/../signup"])(
     "never sends people back into auth page %s",
     (input) => {
       expect(safeNext(input)).toBe("/dashboard");

@@ -1,5 +1,6 @@
 -- Database tests for settings, billing and plan limits
--- (migrations 20261213000100_settings_billing and 20261214000100_essentials_plan). Same harness as the other
+-- (migrations 20261213000100_settings_billing, 20261214000100_essentials_plan and
+-- 20261215000100_review_fixes). Same harness as the other
 -- files: one DO block that always raises, so everything rolls back.
 -- Success:  ERROR: ALL PASSED (n checks)
 
@@ -136,13 +137,67 @@ begin
   if n <> 0 then raise exception 'FAILED: recruiter left'; end if;
   checks := checks + 1;
 
+  -- ---- Review fixes (20261215000100_review_fixes) ----------------------------------
+  -- invitee joined org B directly above; close their invite as accept_invitation would.
+  update public.org_invitations set accepted_at = now(), accepted_by = invitee where org_id = org_b and email = 'inv-' || invitee || '@test.invalid';
+
+  -- leave_organization: non-members get P0002, not "owners can't leave".
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', rec_a, 'role', 'authenticated')::text, true);
+  begin
+    perform public.leave_organization(org_a);
+    raise exception 'FAILED: non-member left again';
+  exception when sqlstate 'P0002' then checks := checks + 1;
+  end;
+
+  -- replace_invitations: refuses existing members, and keeps old invites when the insert fails.
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_b, 'role', 'authenticated')::text, true);
+  begin
+    perform public.replace_invitations(org_b, jsonb_build_array(jsonb_build_object('email', 'INV-' || invitee || '@test.invalid', 'role', 'recruiter')));
+    raise exception 'FAILED: invited an existing member';
+  exception when unique_violation then checks := checks + 1;
+  end;
+  -- Org B: 2 members + y@ invite = 3/3 seats. Re-inviting y@ plus a new person must fail and keep y@.
+  begin
+    perform public.replace_invitations(org_b, '[{"email":"y@test.invalid","role":"admin"},{"email":"z@test.invalid","role":"recruiter"}]'::jsonb);
+    raise exception 'FAILED: went over the seat limit';
+  exception when sqlstate '53400' then null;
+  end;
+  select count(*) into n from public.org_invitations where org_id = org_b and email = 'y@test.invalid' and accepted_at is null and role = 'recruiter';
+  if n <> 1 then raise exception 'FAILED: failed replace lost the old invitation'; end if;
+  select count(*) into n from public.replace_invitations(org_b, '[{"email":"y@test.invalid","role":"admin"}]'::jsonb);
+  select count(*) into n from public.org_invitations where org_id = org_b and email = 'y@test.invalid' and accepted_at is null and role = 'admin';
+  if n <> 1 then raise exception 'FAILED: replace swaps the role'; end if;
+  checks := checks + 1;
+  reset role;
+
+  -- Re-accepting as an existing member doesn't trip the full seat limit.
+  insert into public.org_members (org_id, user_id, role) values (org_b, invitee, 'recruiter') on conflict (org_id, user_id) do nothing;
+  checks := checks + 1;
+
+  -- apply_billing_sync: newer wins, older is skipped, enterprise untouched.
+  perform public.apply_billing_sync('cus_test_b', now(), '{"status":"active","price_id":"price_x","has_subscribed":true}'::jsonb, 'growth');
+  perform public.apply_billing_sync('cus_test_b', now() - interval '1 minute', '{"status":"incomplete"}'::jsonb, 'free');
+  select count(*) into n from public.billing_accounts b join public.organizations o on o.id = b.org_id
+    where b.org_id = org_b and b.status = 'active' and b.has_subscribed and o.plan = 'growth';
+  if n <> 1 then raise exception 'FAILED: stale sync overwrote a newer one'; end if;
+  update public.organizations set plan = 'enterprise' where id = org_b;
+  perform public.apply_billing_sync('cus_test_b', now() + interval '1 minute', '{"status":"canceled"}'::jsonb, 'free');
+  select count(*) into n from public.organizations where id = org_b and plan = 'enterprise';
+  if n <> 1 then raise exception 'FAILED: sync downgraded an enterprise workspace'; end if;
+  if public.apply_billing_sync('cus_nobody', now(), '{}'::jsonb, 'free') is not null then raise exception 'FAILED: unknown customer synced'; end if;
+  checks := checks + 1;
+
   -- ---- Grants and constraints ---------------------------------------------------
   if has_function_privilege('anon', 'public.org_usage(uuid)', 'execute')
      or has_function_privilege('anon', 'public.leave_organization(uuid)', 'execute')
      or has_function_privilege('authenticated', 'private.plan_limits(uuid)', 'execute')
      or has_function_privilege('authenticated', 'private.seats_used(uuid)', 'execute')
      or has_table_privilege('anon', 'public.organizations', 'update')
-     or has_table_privilege('authenticated', 'public.organizations', 'insert') then
+     or has_table_privilege('authenticated', 'public.organizations', 'insert')
+     or has_function_privilege('authenticated', 'public.apply_billing_sync(text, timestamptz, jsonb, text)', 'execute')
+     or has_function_privilege('anon', 'public.apply_billing_sync(text, timestamptz, jsonb, text)', 'execute')
+     or has_function_privilege('anon', 'public.replace_invitations(uuid, jsonb)', 'execute') then
     raise exception 'FAILED: grants';
   end if;
   begin
