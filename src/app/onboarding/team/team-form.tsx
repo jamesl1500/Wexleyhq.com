@@ -139,8 +139,8 @@ function InviteLinks({ invites }: { invites: NonNullable<InviteResult["invites"]
   return (
     <div className="space-y-6">
       <Alert tone="success">
-        {invites.length === 1 ? "Invitation created." : `${invites.length} invitations created.`} Share each link with
-        the person it&apos;s for. Links work for 14 days, only for that email address.
+        {invites.length === 1 ? "Invitation sent." : `${invites.length} invitations sent.`} Each person gets an email,
+        and you can also share their link directly. Links work for 14 days, only for that email address.
       </Alert>
       <ul className="divide-y divide-stone-100 rounded-xl ring-1 ring-stone-200">
         {invites.map((inv) => (

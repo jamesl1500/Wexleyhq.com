@@ -122,6 +122,39 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
   6. Locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`, and use the `whsec_…` it prints.
 - **Tax:** Stripe Tax isn't enabled. Before turning on `automatic_tax`, add tax registrations in Stripe, or no tax is collected.
 
+## Email
+
+Two kinds of email, sent two ways:
+
+- **Auth emails** (confirm sign-up, magic link, password reset, email change) are sent by Supabase Auth through its SMTP settings (Resend). Templates are in `supabase/templates/`. Paste each into *Authentication → Email Templates* in the Supabase dashboard:
+
+  | File | Template |
+  | --- | --- |
+  | `confirmation.html` | Confirm signup |
+  | `magic_link.html` | Magic link |
+  | `recovery.html` | Reset password |
+  | `email_change.html` | Change email address |
+  | `invite.html` | Invite user |
+
+- **Transactional emails** are sent by the app through the Resend API:
+
+  | Email | To | When |
+  | --- | --- | --- |
+  | Application received | Candidate | They apply |
+  | New application | Job creator (or owners and admins if they've left) | A candidate applies |
+  | Interview scheduled | Panel, plus the candidate if *Email the candidate* is ticked | An interview is scheduled |
+  | Interview cancelled | Panel, plus the candidate if they were emailed about it | An upcoming interview is cancelled |
+  | Team invitation | Invitee | An admin invites someone |
+
+  Templates are in `src/lib/email/templates.ts`. In development, preview them all at `/dev/emails`. Interview emails attach a calendar invite (`.ics`).
+- **Delivery:** emails are written to `public.email_outbox` (service role only), then sent right after the response. Anything that fails goes back in the queue with backoff (1, 5, 15, 60 and 240 minutes, 6 attempts). Each email has an idempotency key, also sent to Resend, so it can't go out twice. `GET /api/cron/email` sends anything still due and clears bodies older than 30 days. Vercel Schedules runs it every 15 minutes (`email-outbox` in `vercel.json`) and sends `Authorization: Bearer $CRON_SECRET`.
+- **Setup:**
+  1. Verify your sending domain in Resend and set `EMAIL_FROM` to an address on it.
+  2. Set `RESEND_API_KEY` (a *sending access* key is enough) and `CRON_SECRET`.
+  3. In Vercel, add `CRON_SECRET` (16+ random characters) to the Production environment variables. The `email-outbox` schedule starts active in production; Preview schedules start inactive.
+
+  Without `RESEND_API_KEY`, emails stay queued and go out once it's set.
+
 ## Testing
 
 ```bash
@@ -131,13 +164,14 @@ npm run test:watch  # Vitest, watch mode
 
 - **Unit tests** (`src/**/*.test.ts`, Node): redirect safety, error mapping, slugs, every zod schema, the auth and onboarding Server Functions, the invite actions, the `/auth/confirm` route and the proxy. Supabase, `next/navigation` and `next/headers` are mocked (`test/mocks.ts`), so no network or real project is touched.
 - **Component tests** (`*.test.tsx`, jsdom): the sign-up, workspace and team forms with react-hook-form, including server field errors mapped onto fields. Also the pipeline board (drag and drop, undo, filtering), the interview scheduler and scorecard forms, and the command palette.
-- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`): run against a real project. They cover:
+- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`): run against a real project. They cover:
   - onboarding RPCs and tenant isolation;
   - interviewer visibility and `move_application`;
   - the team directory and summaries;
   - interview scheduling and cancelling, panel membership and scorecard privacy;
   - `org_insights`;
-  - plan limits, organization column grants, billing privacy, `org_usage` and `leave_organization`. Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
+  - plan limits, organization column grants, billing privacy, `org_usage` and `leave_organization`;
+  - the email outbox: idempotency, claiming and access (`email_outbox.sql`). Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
 
 ## Before launch
 

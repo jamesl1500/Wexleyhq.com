@@ -8,6 +8,22 @@ vi.mock("next/navigation", () => mocks.navigation());
 vi.mock("next/cache", () => mocks.cache());
 vi.mock("@/lib/supabase/server", () => mocks.supabase());
 
+const email = vi.hoisted(() => ({
+  snapshot: null as null | { orgId: string; start: Date },
+  scheduled: vi.fn(),
+  cancelled: vi.fn(),
+}));
+vi.mock("@/lib/email/notify", () => ({
+  loadInterview: async () => email.snapshot,
+  notifyInterviewScheduled: email.scheduled,
+  notifyInterviewCancelled: email.cancelled,
+}));
+const { after } = await import("next/server");
+/** Run whatever the action handed to after(). */
+async function runAfter() {
+  for (const [callback] of vi.mocked(after).mock.calls) await (callback as () => Promise<unknown>)();
+}
+
 const { cancelInterview, scheduleInterview, submitScorecard } = await import("./interviews");
 const INTERVIEW = "83e3a2c6-94a5-46d7-8123-8e9fa0b1c2d3";
 
@@ -22,7 +38,10 @@ const valid = {
 
 const ratings = { skills: 4, problem_solving: 3, communication: 0, collaboration: 2 };
 
-beforeEach(resetState);
+beforeEach(() => {
+  resetState();
+  email.snapshot = null;
+});
 
 describe("scheduleInterview", () => {
   it("schedules through the atomic RPC with cleaned values", async () => {
@@ -37,6 +56,27 @@ describe("scheduleInterview", () => {
       p_meeting_url: "https://meet.google.com/abc-defg-hij",
     });
     expect(state.refresh).toHaveBeenCalled();
+
+    await runAfter();
+    expect(email.scheduled).toHaveBeenCalledWith(INTERVIEW, { timeZone: "UTC", notifyCandidate: true, schedulerId: USER });
+  });
+
+  it("passes the scheduler's time zone and the candidate opt-out to the emails", async () => {
+    state.rpc.mockResolvedValue({ data: INTERVIEW, error: null });
+    await scheduleInterview({ ...valid, timeZone: "Europe/Berlin", notifyCandidate: false });
+    await runAfter();
+    expect(email.scheduled).toHaveBeenCalledWith(INTERVIEW, { timeZone: "Europe/Berlin", notifyCandidate: false, schedulerId: USER });
+
+    vi.mocked(after).mockClear();
+    await scheduleInterview({ ...valid, timeZone: "Not/AZone" });
+    await runAfter();
+    expect(email.scheduled).toHaveBeenLastCalledWith(INTERVIEW, expect.objectContaining({ timeZone: "UTC" }));
+  });
+
+  it("sends nothing when scheduling fails", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "x" } });
+    await scheduleInterview(valid);
+    expect(after).not.toHaveBeenCalled();
   });
 
   it("refuses interviewers before reaching the database", async () => {
@@ -74,6 +114,25 @@ describe("cancelInterview", () => {
     expect(await cancelInterview(INTERVIEW)).toEqual({});
     expect(state.rpc).toHaveBeenCalledWith("cancel_interview", { p_interview: INTERVIEW });
     expect(state.refresh).toHaveBeenCalled();
+  });
+
+  it("emails about upcoming interviews only, from a snapshot taken before deleting", async () => {
+    const snapshot = { orgId: ORG_A, start: new Date(Date.now() + 86_400_000) };
+    email.snapshot = snapshot;
+    await cancelInterview(INTERVIEW, "Asia/Tokyo");
+    await runAfter();
+    expect(email.cancelled).toHaveBeenCalledWith(snapshot, { timeZone: "Asia/Tokyo", cancellerId: USER });
+
+    vi.mocked(after).mockClear();
+    email.snapshot = { orgId: ORG_A, start: new Date(Date.now() - 86_400_000) };
+    await cancelInterview(INTERVIEW);
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it("refuses an interview from another workspace without cancelling it", async () => {
+    email.snapshot = { orgId: "00000000-0000-4000-8000-000000000000", start: new Date(Date.now() + 86_400_000) };
+    expect((await cancelInterview(INTERVIEW)).error).toMatch(/doesn't exist/);
+    expect(state.rpc).not.toHaveBeenCalled();
   });
 
   it("rejects bad ids and interviewers", async () => {

@@ -47,16 +47,19 @@ export const getPublicOrg = cache(async (orgSlug: string): Promise<PublicOrg | n
   };
 });
 
-export async function listOpenJobs(orgId: string) {
+export type OpenJobSummary = Awaited<ReturnType<typeof listOpenJobs>>[number];
+
+export const listOpenJobs = cache(async (orgId: string) => {
   const { data, error } = await createAdminClient()
     .from("jobs")
-    .select("id, title, slug, department, location, remote_type, employment_type")
+    .select("id, title, slug, department, location, remote_type, employment_type, salary_min, salary_max, salary_currency, published_at")
     .eq("org_id", orgId)
     .eq("status", "open")
-    .order("published_at", { ascending: false });
+    .order("published_at", { ascending: false })
+    .limit(500);
   if (error) throw error;
   return data;
-}
+});
 
 export const getOpenJob = cache(async (orgId: string, jobSlug: string): Promise<PublicJob | null> => {
   const { data } = await createAdminClient()

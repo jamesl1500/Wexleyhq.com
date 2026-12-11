@@ -1,9 +1,20 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { notifyApplicationSubmitted } from "@/lib/email/notify";
 import { getOpenJobById } from "@/lib/jobs/public";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isStandardField, submitRequest } from "@/lib/apply/contracts";
-import { jsonError, readJson } from "@/lib/apply/http";
+import { jsonError } from "@/lib/apply/http";
 import { validateAnswers } from "@/lib/apply/answers";
+
+/** Name the candidate-facing fields that failed, so the form can mark each one. */
+function candidateFieldErrors(issues: { path: PropertyKey[]; message: string }[]): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const issue of issues) {
+    const [scope, key] = issue.path;
+    if (scope === "fields" && typeof key === "string") errors[key] ??= issue.message;
+  }
+  return errors;
+}
 
 /**
  * Step 3: submit the application. Validation happens here; the write itself is the
@@ -12,9 +23,20 @@ import { validateAnswers } from "@/lib/apply/answers";
  * TODO before launch: verify a Cloudflare Turnstile token and rate-limit by IP.
  */
 export async function POST(request: Request) {
-  const body = await readJson(request, submitRequest);
-  if ("response" in body) return body.response;
-  const { jobId, resumeId, fields, answers, aiPrefilled, source } = body.data;
+  let raw: unknown;
+  try {
+    raw = await request.json();
+  } catch {
+    return jsonError(400, "Request body must be JSON");
+  }
+  const parsed = submitRequest.safeParse(raw);
+  if (!parsed.success) {
+    const fieldErrors = candidateFieldErrors(parsed.error.issues);
+    return Object.keys(fieldErrors).length
+      ? jsonError(400, "Some details need attention", { fields: fieldErrors })
+      : jsonError(400, "Invalid request");
+  }
+  const { jobId, resumeId, fields, answers, aiPrefilled, source } = parsed.data;
 
   const job = await getOpenJobById(jobId);
   if (!job) return jsonError(404, "This job isn't accepting applications");
@@ -59,5 +81,7 @@ export async function POST(request: Request) {
     return jsonError(500, "Something went wrong submitting your application");
   }
 
+  // Confirmation to the candidate and a heads-up to the team, after the response.
+  if (applicationId) after(() => notifyApplicationSubmitted(applicationId));
   return NextResponse.json({ applicationId }, { status: 201 });
 }

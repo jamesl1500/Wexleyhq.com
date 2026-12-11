@@ -1,10 +1,12 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
 import { actionContext } from "@/lib/dashboard/context";
-import { interviewSchema, scorecardSchema } from "@/lib/dashboard/schemas";
+import { interviewSchema, scorecardSchema, timeZoneSchema } from "@/lib/dashboard/schemas";
+import { loadInterview, notifyInterviewCancelled, notifyInterviewScheduled } from "@/lib/email/notify";
 import { createClient } from "@/lib/supabase/server";
 
 export type InterviewActionResult = { error?: string; fieldErrors?: FieldErrors; id?: string };
@@ -34,14 +36,25 @@ export async function scheduleInterview(input: unknown): Promise<InterviewAction
     console.error("schedule_interview failed", error);
     return { error: "We couldn't schedule that interview. Please try again." };
   }
+  if (data) {
+    const interviewId = data;
+    after(() =>
+      notifyInterviewScheduled(interviewId, { timeZone: v.timeZone, notifyCandidate: v.notifyCandidate, schedulerId: ctx.user.id }),
+    );
+  }
   refresh();
   return { id: data ?? undefined };
 }
 
-export async function cancelInterview(interviewId: string): Promise<InterviewActionResult> {
+export async function cancelInterview(interviewId: string, timeZone?: string): Promise<InterviewActionResult> {
   const ctx = await actionContext("staff");
   if ("error" in ctx) return ctx;
   if (!z.uuid().safeParse(interviewId).success) return { error: "That interview doesn't exist." };
+
+  // Cancelling deletes the interview, so read what the emails need first. Nothing
+  // is sent unless the cancel below (which checks permissions) succeeds.
+  const snapshot = await loadInterview(interviewId);
+  if (snapshot && snapshot.orgId !== ctx.org.orgId) return { error: "That interview doesn't exist." };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_interview", { p_interview: interviewId });
@@ -49,6 +62,10 @@ export async function cancelInterview(interviewId: string): Promise<InterviewAct
     if (error.code === "P0002") return { error: "That interview was already cancelled." };
     console.error("cancel_interview failed", error);
     return { error: "We couldn't cancel that interview. Please try again." };
+  }
+  if (snapshot && snapshot.start.getTime() > Date.now()) {
+    const zone = timeZoneSchema.parse(timeZone);
+    after(() => notifyInterviewCancelled(snapshot, { timeZone: zone, cancellerId: ctx.user.id }));
   }
   refresh();
   return {};
