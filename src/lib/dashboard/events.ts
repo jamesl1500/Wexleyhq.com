@@ -11,6 +11,21 @@ const RECOMMENDATION_TEXT: Record<string, string> = {
 
 const str =(v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
+const UPDATED_FIELD_TEXT: Record<string, string> = {
+  full_name: "name",
+  phone: "phone",
+  location: "location",
+  linkedin_url: "LinkedIn",
+  github_url: "GitHub",
+  portfolio_url: "portfolio link",
+};
+
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+function listText(parts: string[]): string {
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");
+}
+
 export function describeEvent(type: string, payload: Payload): string {
   const p = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
   switch (type) {
@@ -39,6 +54,20 @@ export function describeEvent(type: string, payload: Payload): string {
     case "scorecard.submitted": {
       const rec = typeof p.recommendation === "string" ? RECOMMENDATION_TEXT[p.recommendation] : undefined;
       return rec ? `Submitted a scorecard: ${rec}` : "Submitted a scorecard";
+    }
+    case "interview.response": {
+      const title = str(p.title) ?? "the interview";
+      return p.response === "confirmed" ? `Candidate confirmed ${title}` : `Candidate asked for another time for ${title}`;
+    }
+    case "application.withdrawn": {
+      const reason = str(p.reason);
+      return reason ? `Candidate withdrew: ${reason}` : "Candidate withdrew";
+    }
+    case "application.updated": {
+      const fields = strings(p.fields).map((f) => UPDATED_FIELD_TEXT[f] ?? f.replace(/_/g, " "));
+      const answers = strings(p.answers).length;
+      const parts = [...fields, ...(answers ? [answers === 1 ? "1 answer" : `${answers} answers`] : [])];
+      return parts.length ? `Candidate updated their application: ${listText(parts)}` : "Candidate updated their application";
     }
     default:
       return type.replace(/[._]/g, " ");

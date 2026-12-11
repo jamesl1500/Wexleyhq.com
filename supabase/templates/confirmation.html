@@ -7,7 +7,7 @@
 <title>Confirm your email</title>
 </head>
 <body style="margin:0;padding:0;background:#f5f5f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">Confirm your email to finish setting up Wexley.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">{{ if .Data.account_type }}Your link to see your job applications.{{ else }}Confirm your email to finish setting up Wexley.{{ end }}</div>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f5f5f4">
 <tr><td align="center" style="padding:32px 16px">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:560px">
@@ -18,9 +18,9 @@
 </tr></table>
 </td></tr>
 <tr><td style="background:#ffffff;border-radius:12px;border:1px solid #e7e5e4;border-top:3px solid #1c1917;padding:32px 32px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
-<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;font-weight:600;color:#1c1917">Confirm your email</h1>
-<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#1c1917">Thanks for signing up for Wexley. Confirm this address and we'll take you to set up your workspace.</p><p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#57534e">The link works once.</p>
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr><td style="border-radius:8px;background:#1c1917"><a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px">Confirm email</a></td></tr></table>
+<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;font-weight:600;color:#1c1917">{{ if .Data.account_type }}See your applications{{ else }}Confirm your email{{ end }}</h1>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#1c1917">{{ if .Data.account_type }}Use this button to sign in and see where your job applications stand. No password needed.{{ else }}Thanks for signing up for Wexley. Confirm this address and we'll take you to set up your workspace.{{ end }}</p><p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#57534e">The link works once.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr><td style="border-radius:8px;background:#1c1917"><a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px">{{ if .Data.account_type }}See my applications{{ else }}Confirm email{{ end }}</a></td></tr></table>
 <p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:#57534e">If the button doesn't work, paste this link into your browser:<br><a href="{{ .ConfirmationURL }}" style="color:#57534e;word-break:break-all">{{ .ConfirmationURL }}</a></p>
 </td></tr>
 <tr><td style="padding:20px 8px 0;font-size:12px;line-height:1.6;color:#a8a29e;text-align:center">You're getting this because someone signed up for Wexley with {{ .Email }}. If you didn't ask for this, you can ignore this email.<br>Wexley, the hiring platform.</td></tr>

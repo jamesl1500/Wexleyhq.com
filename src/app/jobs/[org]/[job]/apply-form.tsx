@@ -782,12 +782,20 @@ function ApplySuccess({
         ))}
       </ol>
 
-      <Link
-        href={careersHref}
-        className="mt-8 inline-flex h-10 items-center rounded-lg px-4 text-sm font-medium text-stone-800 ring-1 ring-stone-300 transition hover:bg-stone-50"
-      >
-        See other roles at {orgName}
-      </Link>
+      <div className="mt-8 flex flex-wrap justify-center gap-3">
+        <Link
+          href="/candidate"
+          className="inline-flex h-10 items-center rounded-lg bg-(--accent,#1c1917) px-4 text-sm font-semibold text-white shadow-sm transition hover:brightness-110"
+        >
+          Track your application
+        </Link>
+        <Link
+          href={careersHref}
+          className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-medium text-stone-800 ring-1 ring-stone-300 transition hover:bg-stone-50"
+        >
+          See other roles at {orgName}
+        </Link>
+      </div>
     </div>
   );
 }

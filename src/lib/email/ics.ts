@@ -15,7 +15,8 @@ export type CalendarEvent = {
   url?: string | null;
   organizer: { name: string; email: string };
   attendees: { name?: string | null; email: string }[];
-  method: "REQUEST" | "CANCEL";
+  /** REQUEST/CANCEL for emailed invites; PUBLISH for a file someone downloads. */
+  method: "REQUEST" | "CANCEL" | "PUBLISH";
   /** Bump for every change to the same event. */
   sequence: number;
   now?: Date;

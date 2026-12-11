@@ -22,6 +22,7 @@ describe("email templates", () => {
       orgName: `Acme & "Sons"`,
       jobTitle: "<script>alert(1)</script>",
       careersUrl: "javascript:alert(1)",
+      portalUrl: "https://wexleyhq.com/candidate",
     });
     expect(email.html).not.toContain("<script>");
     expect(email.html).not.toContain("<img src=x");

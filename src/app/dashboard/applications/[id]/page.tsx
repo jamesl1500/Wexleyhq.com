@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
 import { AiBadge, Card, PageHeader, Skeleton, StageBadge, buttonClass } from "@/components/dashboard/ui";
+import { LocalTime } from "@/components/dashboard/motion";
 import { cx } from "@/components/marketing/ui";
 import { parsedResumeSchema } from "@/lib/resume/schema";
 import { requireRole } from "@/lib/dashboard/context";
@@ -32,6 +33,9 @@ const EVENT_DOT: Record<string, string> = {
   "interview.scheduled": "bg-violet-500",
   "interview.cancelled": "bg-stone-400",
   "scorecard.submitted": "bg-emerald-500",
+  "interview.response": "bg-amber-400",
+  "application.withdrawn": "bg-stone-500",
+  "application.updated": "bg-sky-300",
 };
 
 const LINK_LABELS: Record<string, string> = { linkedin: "LinkedIn", github: "GitHub", portfolio: "Portfolio" };
@@ -89,6 +93,15 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
           </div>
         }
       />
+
+      {app.withdrawn_at && (
+        <div role="status" className="-mt-2 mb-6 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+          <span className="font-medium">
+            {app.candidates?.full_name ?? "The candidate"} withdrew on <LocalTime iso={app.withdrawn_at} />.
+          </span>
+          {app.withdrawn_reason && <span className="mt-1 block whitespace-pre-line">“{app.withdrawn_reason}”</span>}
+        </div>
+      )}
 
       {stage?.kind === "rejected" && app.rejected_reason && (
         <p className="-mt-4 mb-6 text-sm text-stone-600">

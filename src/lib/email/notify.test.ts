@@ -15,7 +15,8 @@ vi.mock("./outbox", () => ({
   },
 }));
 
-const { notifyApplicationSubmitted, notifyInterviewCancelled, sendInviteEmails } = await import("./notify");
+const { notifyApplicationSubmitted, notifyApplicationWithdrawn, notifyInterviewCancelled, notifyInterviewResponse, sendInviteEmails } =
+  await import("./notify");
 
 function setDb(tables: Parameters<typeof createQueryMock>[0]) {
   const mock = createQueryMock(tables);
@@ -92,6 +93,10 @@ describe("notifyApplicationSubmitted", () => {
 describe("notifyInterviewCancelled", () => {
   const snapshot = {
     id: "iv1",
+    createdBy: "owner",
+    timeZone: "UTC",
+    candidateResponse: null,
+    candidateNote: null,
     orgId: "org1",
     orgName: "Acme",
     accent: "#4f46e5",
@@ -130,5 +135,78 @@ describe("sendInviteEmails", () => {
     expect(h.queued).toHaveLength(1);
     expect(h.queued[0]).toMatchObject({ to: "new@x.co", replyTo: "owner@acme.co", idempotencyKey: "invite:tok123" });
     expect(h.queued[0].email.subject).toBe("Olive Owner invited you to join Acme on Wexley");
+  });
+});
+
+describe("notifyInterviewResponse", () => {
+  const tables = (response: string | null, createdBy = "creator") => ({
+    interviews: {
+      data: {
+        id: "iv1",
+        org_id: "org1",
+        application_id: "app1",
+        title: "Intro",
+        scheduled_at: "2026-12-15T19:00:00Z",
+        duration_minutes: 30,
+        interviewer_ids: [],
+        meeting_url: null,
+        created_by: createdBy,
+        time_zone: "America/New_York",
+        candidate_response: response,
+        candidate_note: response === "reschedule_requested" ? "Thursday morning" : null,
+      },
+    },
+    applications: { data: { candidate_id: "cand1", job_id: "job1" } },
+    candidates: { data: { full_name: "Ada Lovelace", email: "ada@example.com" } },
+    jobs: { data: { title: "Engineer" } },
+    organizations: { data: org },
+    org_members: { data: [{ user_id: "creator", role: "recruiter" }, { user_id: "owner", role: "owner" }] },
+    profiles: { data: [{ id: "creator", full_name: "Sam Rivera" }] },
+  });
+
+  it("tells the scheduler, in their time zone, with replies going to the candidate", async () => {
+    setDb(tables("reschedule_requested"));
+    await notifyInterviewResponse("iv1");
+    expect(h.queued).toHaveLength(1);
+    const [email] = h.queued;
+    expect(email).toMatchObject({ to: "creator@acme.co", replyTo: "ada@example.com", template: "interview_response" });
+    expect(email.email.subject).toBe("New time requested: Ada Lovelace, Intro");
+    expect(email.email.text).toContain("2:00 PM EST");
+    expect(email.email.text).toContain("Times that work: Thursday morning");
+    expect(email.idempotencyKey).toMatch(/^interview\.response:iv1:reschedule_requested:[a-z0-9]+:creator$/);
+  });
+
+  it("falls back to owners and admins, and skips interviews without a response", async () => {
+    setDb(tables("confirmed", "gone"));
+    await notifyInterviewResponse("iv1");
+    expect(h.queued.map((e) => e.to)).toEqual(["owner@acme.co"]);
+
+    h.queued = [];
+    setDb(tables(null));
+    await notifyInterviewResponse("iv1");
+    expect(h.queued).toEqual([]);
+  });
+});
+
+describe("notifyApplicationWithdrawn", () => {
+  it("tells the hiring team, including the reason", async () => {
+    setDb({
+      applications: { data: { ...application, withdrawn_at: "2026-12-12T00:00:00Z", withdrawn_reason: "Took another offer" } },
+      candidates: { data: { full_name: "Ada Lovelace" } },
+      jobs: { data: { title: "Engineer", created_by: "creator" } },
+      organizations: { data: org },
+      org_members: { data: [{ user_id: "creator", role: "recruiter" }] },
+      profiles: { data: [] },
+    });
+    await notifyApplicationWithdrawn("app1");
+    expect(h.queued).toHaveLength(1);
+    expect(h.queued[0]).toMatchObject({ to: "creator@acme.co", idempotencyKey: "application.withdrawn:app1:creator" });
+    expect(h.queued[0].email.text).toContain("Their reason: Took another offer");
+  });
+
+  it("does nothing unless the application is actually withdrawn", async () => {
+    setDb({ applications: { data: { ...application, withdrawn_at: null, withdrawn_reason: null } } });
+    await notifyApplicationWithdrawn("app1");
+    expect(h.queued).toEqual([]);
   });
 });

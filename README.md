@@ -122,6 +122,21 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
   6. Locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`, and use the `whsec_…` it prints.
 - **Tax:** Stripe Tax isn't enabled. Before turning on `automatic_tax`, add tax registrations in Stripe, or no tax is collected.
 
+## Candidate portal
+
+Candidates follow their applications at `/candidate`.
+
+- **Sign-in:** a magic link sent to the email they applied with (`/candidate/sign-in`). The first sign-in creates an auth user with `account_type: "candidate"` in its metadata, which picks the candidate wording in the *Confirm signup* template. Candidates have no workspace membership, so every staff RLS policy hides everything from them.
+- **Access:** the `portal_*` database functions (`SECURITY DEFINER`) match applications on the caller's **verified** sign-in email, across every company they applied to. They return candidate-safe fields only. Status is the stage *kind* (Application received, Under review, Interviewing, Offer, Hired, Not moving forward, Withdrawn), never internal stage names, notes, scorecards or rejection reasons.
+- **Candidates can:**
+  - see each application's status, history and what they sent;
+  - confirm an upcoming interview, or ask for another time with a note;
+  - download an interview as a calendar file;
+  - withdraw an application that's still in progress;
+  - edit an application that's still in progress (`/candidate/applications/[id]/edit`): name, phone, location, links and answers to the job's questions. The email can't change, because it's how the portal finds them, and a new resume still goes by email. Answers are checked with the apply form's rules. `portal_update_application` re-checks the basics (only the job's questions, http(s) links, required answers), keeps answers to questions the job has since removed, and clears the "from your resume" marker on anything rewritten. Contact details live on the per-company candidate record, so they change for every application to that company.
+- **Staff see:** responses on the interview list, a withdrawn banner and board badge, timeline entries (including "Candidate updated their application: phone and 2 answers"), and an email to whoever scheduled the interview (or posted the job) for responses and withdrawals. Edits send no email. Each edit's event keeps the previous values for audit; the candidate's own history shows only that an edit happened. A trigger stops staff from writing the candidate-owned columns.
+- **Emails link in:** the application confirmation links to the portal, and the candidate's interview invite links to the application to confirm.
+
 ## Email
 
 Two kinds of email, sent two ways:
@@ -145,6 +160,8 @@ Two kinds of email, sent two ways:
   | Interview scheduled | Panel, plus the candidate if *Email the candidate* is ticked | An interview is scheduled |
   | Interview cancelled | Panel, plus the candidate if they were emailed about it | An upcoming interview is cancelled |
   | Team invitation | Invitee | An admin invites someone |
+  | Interview response | Whoever scheduled it (or owners and admins) | A candidate confirms or asks for another time |
+  | Application withdrawn | Job creator (or owners and admins) | A candidate withdraws |
 
   Templates are in `src/lib/email/templates.ts`. In development, preview them all at `/dev/emails`. Interview emails attach a calendar invite (`.ics`).
 - **Delivery:** emails are written to `public.email_outbox` (service role only), then sent right after the response. Anything that fails goes back in the queue with backoff (1, 5, 15, 60 and 240 minutes, 6 attempts). Each email has an idempotency key, also sent to Resend, so it can't go out twice. `GET /api/cron/email` sends anything still due and clears bodies older than 30 days. Vercel Schedules runs it every 15 minutes (`email-outbox` in `vercel.json`) and sends `Authorization: Bearer $CRON_SECRET`.
@@ -164,14 +181,15 @@ npm run test:watch  # Vitest, watch mode
 
 - **Unit tests** (`src/**/*.test.ts`, Node): redirect safety, error mapping, slugs, every zod schema, the auth and onboarding Server Functions, the invite actions, the `/auth/confirm` route and the proxy. Supabase, `next/navigation` and `next/headers` are mocked (`test/mocks.ts`), so no network or real project is touched.
 - **Component tests** (`*.test.tsx`, jsdom): the sign-up, workspace and team forms with react-hook-form, including server field errors mapped onto fields. Also the pipeline board (drag and drop, undo, filtering), the interview scheduler and scorecard forms, and the command palette.
-- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`): run against a real project. They cover:
+- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`): run against a real project. They cover:
   - onboarding RPCs and tenant isolation;
   - interviewer visibility and `move_application`;
   - the team directory and summaries;
   - interview scheduling and cancelling, panel membership and scorecard privacy;
   - `org_insights`;
   - plan limits, organization column grants, billing privacy, `org_usage` and `leave_organization`;
-  - the email outbox: idempotency, claiming and access (`email_outbox.sql`). Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
+  - the email outbox: idempotency, claiming and access (`email_outbox.sql`);
+  - the candidate portal: verified-email matching, no leaks of internal data, responses, withdrawals, edits and the staff write guard (`portal.sql`). Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
 
 ## Before launch
 

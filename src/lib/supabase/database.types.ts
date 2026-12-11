@@ -109,6 +109,8 @@ export type Database = {
       }
       applications: {
         Row: {
+          withdrawn_at: string | null
+          withdrawn_reason: string | null
           ai_prefilled_fields: string[]
           answers: NonNullable<Json>
           candidate_id: string
@@ -123,6 +125,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          withdrawn_at?: string | null
+          withdrawn_reason?: string | null
           ai_prefilled_fields?: string[]
           answers?: NonNullable<Json>
           candidate_id: string
@@ -137,6 +141,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          withdrawn_at?: string | null
+          withdrawn_reason?: string | null
           ai_prefilled_fields?: string[]
           answers?: NonNullable<Json>
           candidate_id?: string
@@ -296,6 +302,10 @@ export type Database = {
       }
       interviews: {
         Row: {
+          candidate_response: string | null
+          candidate_note: string | null
+          candidate_responded_at: string | null
+          time_zone: string | null
           application_id: string
           created_at: string
           created_by: string | null
@@ -309,6 +319,10 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          candidate_response?: string | null
+          candidate_note?: string | null
+          candidate_responded_at?: string | null
+          time_zone?: string | null
           application_id: string
           created_at?: string
           created_by?: string | null
@@ -322,6 +336,10 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          candidate_response?: string | null
+          candidate_note?: string | null
+          candidate_responded_at?: string | null
+          time_zone?: string | null
           application_id?: string
           created_at?: string
           created_by?: string | null
@@ -837,6 +855,33 @@ export type Database = {
       claim_email_batch: {
         Args: { p_limit?: number; p_ids?: string[] | null }
         Returns: Database["public"]["Tables"]["email_outbox"]["Row"][]
+      }
+      portal_applications: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      portal_application: {
+        Args: { p_application: string }
+        Returns: Json
+      }
+      portal_respond_interview: {
+        Args: { p_interview: string; p_response: string; p_note?: string | null }
+        Returns: undefined
+      }
+      portal_withdraw: {
+        Args: { p_application: string; p_reason?: string | null }
+        Returns: undefined
+      }
+      portal_update_application: {
+        Args: {
+          p_application: string
+          p_full_name: string
+          p_phone: string | null
+          p_location: string | null
+          p_links: Json
+          p_answers: Json
+        }
+        Returns: Json
       }
       apply_billing_sync: {
         Args: { p_customer: string; p_fetched_at: string; p_account: Json; p_plan: string }

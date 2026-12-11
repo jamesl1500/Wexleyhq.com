@@ -18,6 +18,7 @@ export type BoardApplication = {
   created_at: string;
   updated_at?: string;
   ai_prefilled_fields: string[];
+  withdrawn_at?: string | null;
   candidates: { full_name: string; email: string } | null;
   interviews?: { scheduled_at: string | null }[];
 };
@@ -315,6 +316,11 @@ function Card({
               {name}
             </Link>
             {a.ai_prefilled_fields.length > 0 && <AiBadge title="Applied with resume autofill" />}
+            {a.withdrawn_at && (
+              <span className="shrink-0 rounded-full bg-stone-100 px-1.5 py-0.5 text-[0.6875rem] font-medium text-stone-600" title="The candidate withdrew">
+                Withdrawn
+              </span>
+            )}
           </div>
           <p className="mt-0.5 truncate text-xs text-stone-500">{a.candidates?.email}</p>
         </div>
