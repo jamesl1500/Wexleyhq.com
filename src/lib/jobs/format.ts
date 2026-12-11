@@ -1,4 +1,4 @@
-const EMPLOYMENT_LABELS: Record<string, string> = {
+export const EMPLOYMENT_LABELS: Record<string, string> = {
   full_time: "Full-time",
   part_time: "Part-time",
   contract: "Contract",
@@ -6,7 +6,7 @@ const EMPLOYMENT_LABELS: Record<string, string> = {
   temporary: "Temporary",
 };
 
-const REMOTE_LABELS: Record<string, string> = {
+export const REMOTE_LABELS: Record<string, string> = {
   onsite: "On-site",
   hybrid: "Hybrid",
   remote: "Remote",
