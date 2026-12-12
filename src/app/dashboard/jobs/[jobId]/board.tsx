@@ -33,7 +33,7 @@ const CLOSED_KINDS: StageKind[] = ["hired", "rejected"];
 const COLUMN_ACCENT: Record<StageKind, string> = {
   applied: "bg-sky-400",
   screen: "bg-violet-400",
-  interview: "bg-brand-500",
+  interview: "bg-indigo-500",
   offer: "bg-amber-400",
   hired: "bg-emerald-500",
   rejected: "bg-stone-400",

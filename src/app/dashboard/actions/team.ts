@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createInvites, type CreatedInvite } from "@/lib/auth/create-invites";
 import { INVITE_ROLES, type InviteRole } from "@/lib/auth/onboarding";
 import { emailSchema, toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
+import { planFeatureMessage } from "@/lib/billing/plans";
 import { actionContext } from "@/lib/dashboard/context";
 import { canEditMember, type Role } from "@/lib/dashboard/permissions";
 import { memberRoleSchema } from "@/lib/dashboard/schemas";
@@ -49,6 +50,8 @@ export async function changeMemberRole(input: unknown): Promise<TeamActionResult
     .eq("user_id", target.id)
     .select("user_id");
   if (error || !data?.length) {
+    const notInPlan = planFeatureMessage(error);
+    if (notInPlan) return { error: notInPlan };
     if (error) console.error("change role failed", error);
     return { error: "We couldn't change that role. Please try again." };
   }

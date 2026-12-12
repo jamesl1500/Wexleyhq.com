@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({ job: null as unknown, rpc: vi.fn(), team: vi.fn() 
 vi.mock("@/lib/jobs/public", () => ({ getOpenJobById: async () => h.job }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: h.rpc }) }));
 vi.mock("@/lib/jobs/team", () => ({ isTeamApplicant: h.team }));
+vi.mock("@/lib/security/guard", () => ({ guardPublicRequest: async () => null }));
 
 const { POST } = await import("./route");
 

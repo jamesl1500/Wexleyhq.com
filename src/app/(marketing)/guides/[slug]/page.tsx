@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
-import { Arrow, Breadcrumbs, ButtonLink, Container, CtaBand, JsonLd } from "@/components/marketing/ui";
+import { Suspense, type ReactNode } from "react";
+import { Arrow, Breadcrumbs, ButtonLink, Container, CtaBand, DetailSkeleton, JsonLd } from "@/components/marketing/ui";
 import { getGuide, guides, type GuideBlock } from "@/lib/marketing/content/guides";
 import { articleLd, breadcrumbLd, pageMetadata } from "@/lib/marketing/seo";
 
@@ -77,7 +77,17 @@ function Block({ block }: { block: GuideBlock }) {
 
 const dateFmt = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
 
-export default async function GuidePage({ params }: PageProps<"/guides/[slug]">) {
+// The whole page depends on the URL, so it streams behind a hero-shaped
+// fallback; that keeps the route's App Shell shared across links.
+export default function GuidePage({ params }: PageProps<"/guides/[slug]">) {
+  return (
+    <Suspense fallback={<DetailSkeleton aside={false} />}>
+      <Guide params={params} />
+    </Suspense>
+  );
+}
+
+async function Guide({ params }: Pick<PageProps<"/guides/[slug]">, "params">) {
   const { slug } = await params;
   const guide = getGuide(slug);
   if (!guide) notFound();
@@ -111,7 +121,7 @@ export default async function GuidePage({ params }: PageProps<"/guides/[slug]">)
 
       <article>
         <Container className="max-w-3xl pt-10 pb-10">
-          <p className="text-sm font-semibold tracking-wide text-brand-600">{guide.category}</p>
+          <p className="font-mono text-xs tracking-[0.16em] text-stone-500 uppercase">{guide.category}</p>
           <h1 className="mt-3 text-4xl font-semibold tracking-tight text-balance text-stone-950 sm:text-5xl">{guide.title}</h1>
           <p className="mt-5 text-xl leading-8 text-stone-600">{guide.description}</p>
           <p className="mt-6 text-sm text-stone-500">

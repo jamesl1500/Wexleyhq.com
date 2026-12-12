@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 export function StepCard({ eyebrow, title, lead, children }: { eyebrow: string; title: string; lead: ReactNode; children: ReactNode }) {
   return (
     <div className="animate-fade-up">
-      <p className="text-sm font-semibold text-brand-600">{eyebrow}</p>
+      <p className="font-mono text-xs tracking-[0.16em] text-stone-500 uppercase">{eyebrow}</p>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight text-balance text-stone-950">{title}</h1>
       <p className="mt-3 leading-7 text-stone-600">{lead}</p>
       <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-stone-200 sm:p-8">{children}</div>

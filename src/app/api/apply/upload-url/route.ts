@@ -3,14 +3,18 @@ import { getOpenJobById } from "@/lib/jobs/public";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { uploadUrlRequest, type UploadUrlResponse } from "@/lib/apply/contracts";
 import { jsonError, readJson } from "@/lib/apply/http";
+import { guardPublicRequest } from "@/lib/security/guard";
 
 /**
  * Step 1 of the apply flow: register a resume and hand back a one-time signed
  * upload URL so the browser uploads straight to private storage.
  *
- * TODO before launch: verify a Cloudflare Turnstile token and rate-limit by IP.
+ * Rate-limited and bot-checked: every upload can lead to a paid Claude read.
  */
 export async function POST(request: Request) {
+  const blocked = await guardPublicRequest(request, "apply-upload", { human: true });
+  if (blocked) return blocked;
+
   const body = await readJson(request, uploadUrlRequest);
   if ("response" in body) return body.response;
   const { jobId, fileName, mimeType, size } = body.data;

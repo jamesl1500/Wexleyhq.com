@@ -14,7 +14,7 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "inverse";
 
 const buttonStyles: Record<ButtonVariant, string> = {
   primary:
-    "bg-brand-600 text-white shadow-sm shadow-brand-900/20 hover:bg-brand-700 focus-visible:outline-brand-600",
+    "bg-brand-600 text-white hover:bg-brand-700 hover:shadow-lg hover:shadow-brand-900/25 focus-visible:outline-brand-600",
   secondary:
     "bg-white text-stone-900 ring-1 ring-stone-300 ring-inset hover:bg-stone-50 hover:ring-stone-400 focus-visible:outline-stone-900",
   ghost: "text-stone-700 hover:text-stone-950 hover:bg-stone-100 focus-visible:outline-stone-900",
@@ -30,7 +30,7 @@ export function ButtonLink({
   return (
     <Link
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2",
+        "inline-flex items-center justify-center gap-2 rounded-md font-semibold whitespace-nowrap transition duration-200 hover:-translate-y-px active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transform-none",
         size === "sm" && "h-9 px-3.5 text-sm",
         size === "md" && "h-11 px-5 text-[0.9375rem]",
         size === "lg" && "h-12 px-6 text-base",
@@ -60,7 +60,15 @@ export function Check({ className }: { className?: string }) {
 
 export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p className={cx("text-sm font-semibold tracking-wide text-brand-600", className)}>{children}</p>
+    <p
+      className={cx(
+        "flex items-center gap-2 font-mono text-xs tracking-[0.16em] text-stone-500 uppercase",
+        className,
+      )}
+    >
+      <span aria-hidden="true" className="size-1.5 bg-brand-600" />
+      {children}
+    </p>
   );
 }
 
@@ -84,7 +92,7 @@ export function SectionHeading({
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
       <Tag
         className={cx(
-          "mt-3 font-semibold tracking-tight text-balance text-stone-950",
+          "mt-4 font-heading font-semibold tracking-[-0.02em] text-balance text-stone-950",
           Tag === "h1" ? "text-4xl sm:text-5xl lg:text-6xl" : "text-3xl sm:text-4xl",
         )}
       >
@@ -100,7 +108,7 @@ export function CheckList({ items, className }: { items: ReactNode[]; className?
     <ul className={cx("space-y-3", className)}>
       {items.map((item, i) => (
         <li key={i} className="flex gap-3 text-stone-700">
-          <span className="mt-0.5 flex size-5 items-center justify-center rounded-full bg-brand-100 text-brand-700">
+          <span className="mt-0.5 flex size-5 items-center justify-center rounded-sm bg-brand-100 text-brand-700">
             <Check className="size-3.5" />
           </span>
           <span>{item}</span>
@@ -156,7 +164,7 @@ export function CtaBand({
           className="absolute -top-40 left-1/2 -z-10 h-80 w-[48rem] -translate-x-1/2 rounded-full bg-brand-600/40 blur-3xl"
         />
         <div className="mx-auto max-w-2xl text-center">
-          <h2 className="text-3xl font-semibold tracking-tight text-balance text-white sm:text-4xl">{title}</h2>
+          <h2 className="font-heading text-3xl font-semibold tracking-[-0.02em] text-balance text-white sm:text-5xl">{title}</h2>
           <p className="mt-5 text-lg leading-8 text-pretty text-stone-300">{lead}</p>
           <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
             <ButtonLink href={primary.href} variant="inverse" size="lg">
@@ -203,5 +211,33 @@ export function Breadcrumbs({ trail }: { trail: { name: string; path: string }[]
         ))}
       </ol>
     </nav>
+  );
+}
+
+/**
+ * Placeholder for a marketing detail page's hero while its URL-specific content
+ * streams in on client navigation. Matches the hero's layout so nothing jumps.
+ * Direct visits never see it: these pages are prerendered in full.
+ */
+export function DetailSkeleton({ aside = true }: { aside?: boolean }) {
+  return (
+    <Container
+      aria-busy="true"
+      className={cx("grid items-center gap-14 pt-10 pb-20 lg:pb-28", aside && "lg:grid-cols-2")}
+    >
+      <div className="animate-pulse">
+        <div className="h-4 w-40 rounded-sm bg-stone-200/70" />
+        <div className="mt-10 h-3 w-28 rounded-sm bg-stone-200/70" />
+        <div className="mt-5 h-11 w-full max-w-lg rounded-sm bg-stone-200/70" />
+        <div className="mt-3 h-11 w-2/3 rounded-sm bg-stone-200/70" />
+        <div className="mt-7 h-4 w-full max-w-xl rounded-sm bg-stone-200/60" />
+        <div className="mt-3 h-4 w-5/6 max-w-xl rounded-sm bg-stone-200/60" />
+        <div className="mt-9 flex gap-3">
+          <div className="h-12 w-40 rounded-md bg-stone-200/70" />
+          <div className="h-12 w-32 rounded-md bg-stone-200/50" />
+        </div>
+      </div>
+      {aside && <div className="hidden h-96 animate-pulse rounded-2xl bg-stone-200/50 lg:block" />}
+    </Container>
   );
 }

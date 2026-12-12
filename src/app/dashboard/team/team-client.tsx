@@ -8,11 +8,23 @@ import { Alert, inputClass } from "@/components/auth/form";
 import { buttonClass, selectClass } from "@/components/dashboard/ui";
 import { cx } from "@/components/marketing/ui";
 import { INVITE_ROLES } from "@/lib/auth/onboarding";
+import { UPGRADE_NOTE } from "@/lib/billing/plans";
 import { ASSIGNABLE_ROLES, ROLE_LABELS, type AssignableRole } from "@/lib/dashboard/permissions";
 import { applyServerErrors } from "@/lib/hooks/use-server-errors";
 import { changeMemberRole, inviteMember, removeMember, revokeInvite } from "../actions/team";
 
-export function MemberControls({ userId, name, role }: { userId: string; name: string; role: AssignableRole }) {
+export function MemberControls({
+  userId,
+  name,
+  role,
+  allowInterviewer = true,
+}: {
+  userId: string;
+  name: string;
+  role: AssignableRole;
+  /** False on Starter. Someone who's already an interviewer keeps the role. */
+  allowInterviewer?: boolean;
+}) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -37,11 +49,14 @@ export function MemberControls({ userId, name, role }: { userId: string; name: s
           className={selectClass}
           onChange={(e) => run(() => changeMemberRole({ userId, role: e.target.value }))}
         >
-          {ASSIGNABLE_ROLES.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABELS[r]}
-            </option>
-          ))}
+          {ASSIGNABLE_ROLES.map((r) => {
+            const locked = r === "interviewer" && !allowInterviewer && role !== "interviewer";
+            return (
+              <option key={r} value={r} disabled={locked}>
+                {locked ? `${ROLE_LABELS[r]} (${UPGRADE_NOTE})` : ROLE_LABELS[r]}
+              </option>
+            );
+          })}
         </select>
         <button
           type="button"
@@ -105,7 +120,7 @@ const inviteFormSchema = z.object({
 });
 type InviteForm = z.input<typeof inviteFormSchema>;
 
-export function InviteForm() {
+export function InviteForm({ allowInterviewer = true }: { allowInterviewer?: boolean }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ email: string; url: string } | null>(null);
   const {
@@ -157,11 +172,14 @@ export function InviteForm() {
           Role
         </label>
         <select id="invite-role" className={selectClass} {...register("role")}>
-          {INVITE_ROLES.map((r) => (
-            <option key={r.value} value={r.value}>
-              {r.label}
-            </option>
-          ))}
+          {INVITE_ROLES.map((r) => {
+            const locked = r.value === "interviewer" && !allowInterviewer;
+            return (
+              <option key={r.value} value={r.value} disabled={locked}>
+                {locked ? `${r.label} (${UPGRADE_NOTE})` : r.label}
+              </option>
+            );
+          })}
         </select>
         <button type="submit" disabled={isSubmitting} className={buttonClass.primary}>
           {isSubmitting ? "Inviting…" : "Invite"}

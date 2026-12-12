@@ -3,6 +3,8 @@ import { getOpenJobById } from "@/lib/jobs/public";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseRequest, type Prefill } from "@/lib/apply/contracts";
 import { jsonError, looksLike, readJson } from "@/lib/apply/http";
+import { guardPublicRequest } from "@/lib/security/guard";
+import { planIncludes } from "@/lib/billing/plans";
 import { normalizeAnswer } from "@/lib/apply/answers";
 import { parseResume } from "@/lib/resume/parse";
 import type { ExtractionResult } from "@/lib/resume/schema";
@@ -13,8 +15,12 @@ export const maxDuration = 60;
 /**
  * Step 2: read the uploaded resume with Claude and return values to prefill the form.
  * Each resume is parsed at most once; repeat calls return the stored result.
+ * Rate-limited; the bot check happened when the upload started.
  */
 export async function POST(request: Request) {
+  const blocked = await guardPublicRequest(request, "apply-parse", { human: false });
+  if (blocked) return blocked;
+
   const body = await readJson(request, parseRequest);
   if ("response" in body) return body.response;
   const { jobId, resumeId } = body.data;
@@ -23,6 +29,10 @@ export async function POST(request: Request) {
   if (!job) return jsonError(404, "This job isn't accepting applications");
 
   const admin = createAdminClient();
+  // Autofill for custom questions is a paid feature: on Starter, Claude never sees the questions.
+  const { data: org } = await admin.from("organizations").select("plan").eq("id", job.org_id).maybeSingle();
+  const questions = planIncludes(org?.plan, "question_autofill") ? job.form.questions : [];
+
   const { data: resume } = await admin
     .from("resumes")
     .select("id, storage_path, mime_type, parse_status, parsed, candidate_id")
@@ -34,7 +44,7 @@ export async function POST(request: Request) {
   if (resume.candidate_id) return jsonError(409, "This resume was already submitted");
 
   if (resume.parse_status === "succeeded" && resume.parsed) {
-    return NextResponse.json(toPrefill(resume.parsed as ExtractionResult, job.form.questions));
+    return NextResponse.json(toPrefill(resume.parsed as ExtractionResult, questions));
   }
 
   // Claim the resume so concurrent calls don't each pay for a parse.
@@ -61,7 +71,7 @@ export async function POST(request: Request) {
     const { result, rawText, model } = await parseResume({
       file: bytes,
       mimeType: resume.mime_type,
-      questions: job.form.questions,
+      questions,
     });
 
     await admin
@@ -69,7 +79,7 @@ export async function POST(request: Request) {
       .update({ parse_status: "succeeded", parsed: result, raw_text: rawText, parse_model: model })
       .eq("id", resume.id);
 
-    return NextResponse.json(toPrefill(result, job.form.questions));
+    return NextResponse.json(toPrefill(result, questions));
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     console.error("resume parse failed", { resumeId, message });

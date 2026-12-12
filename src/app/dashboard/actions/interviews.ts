@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
+import { planFeatureMessage } from "@/lib/billing/plans";
 import { actionContext } from "@/lib/dashboard/context";
 import { interviewSchema, scorecardSchema, timeZoneSchema } from "@/lib/dashboard/schemas";
 import { loadInterview, notifyInterviewCancelled, notifyInterviewScheduled } from "@/lib/email/notify";
@@ -111,6 +112,8 @@ export async function submitScorecard(input: unknown): Promise<InterviewActionRe
     { onConflict: "interview_id,author_id" },
   );
   if (error) {
+    const notInPlan = planFeatureMessage(error);
+    if (notInPlan) return { error: notInPlan };
     if (error.code === "42501") return { error: "Only interviewers on this interview can submit a scorecard." };
     console.error("scorecard upsert failed", error);
     return { error: "We couldn't save your scorecard. Please try again." };

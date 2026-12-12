@@ -88,7 +88,7 @@ export default function ProductPage() {
           <div className="mt-14 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
             {capabilities.map((c) => (
               <div key={c.group}>
-                <h3 className="text-sm font-semibold tracking-wide text-brand-600 uppercase">{c.group}</h3>
+                <h3 className="font-mono text-xs tracking-[0.16em] text-stone-500 uppercase">{c.group}</h3>
                 <CheckList items={c.items} className="mt-5" />
               </div>
             ))}
@@ -102,8 +102,8 @@ export default function ProductPage() {
           {features.map((f, i) => (
             <div key={f.slug} className="grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
               <div className={i % 2 === 1 ? "lg:order-2" : undefined}>
-                <p className="text-sm font-semibold text-brand-600">{f.eyebrow}</p>
-                <h2 className="mt-3 text-3xl font-semibold tracking-tight text-balance text-stone-950">{f.headline}</h2>
+                <p className="font-mono text-xs tracking-[0.16em] text-stone-500 uppercase">{f.eyebrow}</p>
+                <h2 className="font-heading mt-3 text-3xl font-semibold tracking-[-0.02em] text-balance text-stone-950">{f.headline}</h2>
                 <p className="mt-4 text-lg leading-8 text-stone-600">{f.lead}</p>
                 <ul className="mt-6 grid gap-3 sm:grid-cols-2">
                   {f.benefits.slice(0, 4).map((b) => (

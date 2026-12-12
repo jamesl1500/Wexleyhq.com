@@ -5,6 +5,7 @@ import { isTeamApplicant } from "@/lib/jobs/team";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isStandardField, submitRequest } from "@/lib/apply/contracts";
 import { jsonError } from "@/lib/apply/http";
+import { guardPublicRequest } from "@/lib/security/guard";
 import { validateAnswers } from "@/lib/apply/answers";
 import { validateDemographics } from "@/lib/jobs/demographics";
 
@@ -21,10 +22,12 @@ function candidateFieldErrors(issues: { path: PropertyKey[]; message: string }[]
 /**
  * Step 3: submit the application. Validation happens here; the write itself is the
  * atomic public.submit_application() database function.
- *
- * TODO before launch: verify a Cloudflare Turnstile token and rate-limit by IP.
+ * Rate-limited and bot-checked before anything else runs.
  */
 export async function POST(request: Request) {
+  const blocked = await guardPublicRequest(request, "apply-submit", { human: true });
+  if (blocked) return blocked;
+
   let raw: unknown;
   try {
     raw = await request.json();

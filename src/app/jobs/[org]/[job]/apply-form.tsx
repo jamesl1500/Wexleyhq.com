@@ -14,6 +14,7 @@ import {
   type DemographicsConfig,
 } from "@/lib/jobs/demographics";
 import { clearDraft, loadDraft, saveDraft, type DraftValues } from "@/lib/apply/draft";
+import { turnstileHeaders, useTurnstile } from "@/components/security/turnstile";
 import {
   MAX_RESUME_BYTES,
   RESUME_MIME_TYPES,
@@ -118,12 +119,12 @@ class RequestError extends Error {
   }
 }
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
+async function postJson<T>(url: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(body),
     });
   } catch {
@@ -195,6 +196,8 @@ function ApplyFormInner({
   const [restored, setRestored] = useState(draft !== null);
 
   const busy = resume.status === "uploading" || resume.status === "reading";
+  // Bot check for starting an upload and for submitting. Invisible unless Cloudflare needs a click.
+  const turnstile = useTurnstile("apply");
 
   // Keep the draft up to date as the candidate types.
   useEffect(() => {
@@ -236,12 +239,11 @@ function ApplyFormInner({
 
     try {
       setResume({ status: "uploading", fileName: file.name });
-      const upload = await postJson<UploadUrlResponse>("/api/apply/upload-url", {
-        jobId,
-        fileName: file.name,
-        mimeType: file.type,
-        size: file.size,
-      });
+      const upload = await postJson<UploadUrlResponse>(
+        "/api/apply/upload-url",
+        { jobId, fileName: file.name, mimeType: file.type, size: file.size },
+        turnstileHeaders(await turnstile.getToken()),
+      );
 
       const { error } = await createClient()
         .storage.from("resumes")
@@ -308,7 +310,7 @@ function ApplyFormInner({
     };
 
     try {
-      await postJson("/api/apply/submit", payload);
+      await postJson("/api/apply/submit", payload, turnstileHeaders(await turnstile.getToken()));
       clearDraft(jobId);
       setSubmittedAs(data.fields.email.trim());
     } catch (err) {
@@ -496,6 +498,7 @@ function ApplyFormInner({
       )}
 
       <div>
+        {turnstile.widget}
         <button
           type="submit"
           disabled={busy || isSubmitting}

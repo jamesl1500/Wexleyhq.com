@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { PageHeader, Skeleton } from "@/components/dashboard/ui";
+import { planIncludes } from "@/lib/billing/plans";
 import { requireRole } from "@/lib/dashboard/context";
+import { getOrgPlan } from "@/lib/dashboard/queries";
 import { createJob } from "../../actions/jobs";
 import { JobForm } from "../job-form";
 
@@ -22,6 +24,7 @@ export default function NewJobPage() {
 }
 
 async function NewJob() {
-  await requireRole("jobs", "/dashboard/jobs/new");
-  return <JobForm action={createJob} submitLabel="Save draft" cancelHref="/dashboard/jobs" />;
+  const { org } = await requireRole("jobs", "/dashboard/jobs/new");
+  const questionAutofill = planIncludes(await getOrgPlan(org.orgId), "question_autofill");
+  return <JobForm action={createJob} submitLabel="Save draft" cancelHref="/dashboard/jobs" questionAutofill={questionAutofill} />;
 }

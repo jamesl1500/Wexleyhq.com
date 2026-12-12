@@ -16,6 +16,7 @@ import {
   type JobInput,
   type JobOutput,
 } from "@/lib/dashboard/schemas";
+import { UPGRADE_NOTE } from "@/lib/billing/plans";
 import { applyServerErrors } from "@/lib/hooks/use-server-errors";
 import { DEMOGRAPHIC_FIELDS, DEMOGRAPHIC_QUESTIONS } from "@/lib/jobs/demographics";
 import type { JobActionResult } from "../actions/jobs";
@@ -85,11 +86,14 @@ export function JobForm({
   defaultValues = emptyJob,
   submitLabel,
   cancelHref,
+  questionAutofill = true,
 }: {
   action: (input: JobInput) => Promise<JobActionResult>;
   defaultValues?: JobInput;
   submitLabel: string;
   cancelHref: string;
+  /** False on Starter: custom questions are never sent to AI, so the toggle is hidden. */
+  questionAutofill?: boolean;
 }) {
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -182,6 +186,7 @@ export function JobForm({
               control={control}
               register={register}
               errors={errors}
+              questionAutofill={questionAutofill}
               onMove={(to) => move(i, to)}
               onRemove={() => remove(i)}
             />
@@ -264,9 +269,11 @@ function QuestionEditor({
   control,
   register,
   errors,
+  questionAutofill,
   onMove,
   onRemove,
 }: {
+  questionAutofill: boolean;
   index: number;
   count: number;
   control: ReturnType<typeof useForm<JobInput, unknown, JobOutput>>["control"];
@@ -320,10 +327,14 @@ function QuestionEditor({
           <input type="checkbox" className="size-4 accent-brand-600" {...register(`questions.${i}.required`)} />
           Required
         </label>
-        <label className="flex items-center gap-2" title="Let AI suggest an answer from the candidate's resume. They always review it.">
-          <input type="checkbox" className="size-4 accent-brand-600" {...register(`questions.${i}.aiFillable`)} />
-          AI can suggest an answer from the resume
-        </label>
+        {questionAutofill ? (
+          <label className="flex items-center gap-2" title="Let AI suggest an answer from the candidate's resume. They always review it.">
+            <input type="checkbox" className="size-4 accent-brand-600" {...register(`questions.${i}.aiFillable`)} />
+            AI can suggest an answer from the resume
+          </label>
+        ) : (
+          <p className="text-stone-500">AI answers from the resume: {UPGRADE_NOTE}</p>
+        )}
       </div>
     </li>
   );

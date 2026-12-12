@@ -190,6 +190,17 @@ describe("submitScorecard", () => {
     expect(state.db.calls).toHaveLength(0);
   });
 
+  it("explains when the plan doesn't include scorecards", async () => {
+    asRole("interviewer");
+    state.db = createQueryMock({
+      interviews: assigned,
+      scorecards: { error: { code: "53400", hint: "plan_feature", message: "Scorecards aren't included in your plan" } },
+    });
+    const res = await submitScorecard({ interviewId: INTERVIEW, ratings, recommendation: "yes", notes: "" });
+    expect(res.error).toMatch(/^Scorecards aren't included in your plan\. Upgrade to Essentials/);
+    expect(state.db.calls.map((c) => c.table)).not.toContain("application_events");
+  });
+
   it("keeps the scorecard when only the audit event fails", async () => {
     state.db = createQueryMock({ interviews: assigned, application_events: { error: { code: "XX000", message: "boom" } } });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});

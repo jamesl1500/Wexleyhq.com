@@ -21,7 +21,7 @@ export default function DemoPage() {
         />
         <Container className="grid gap-14 pt-12 pb-24 lg:grid-cols-[1fr_1.1fr] lg:gap-20 lg:pt-20">
           <div>
-            <p className="text-sm font-semibold tracking-wide text-brand-600">Book a demo</p>
+            <p className="font-mono text-xs tracking-[0.16em] text-stone-500 uppercase">Book a demo</p>
             <h1 className="mt-3 text-4xl font-semibold tracking-tight text-balance text-stone-950 sm:text-5xl">
               See your own job, applied for in seconds.
             </h1>

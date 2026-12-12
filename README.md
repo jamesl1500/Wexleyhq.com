@@ -18,6 +18,7 @@ npm run dev
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase → Project Settings → API Keys |
 | `SUPABASE_SECRET_KEY` | Supabase → Project Settings → API Keys (server only) |
 | `ANTHROPIC_API_KEY` | console.anthropic.com |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare → Turnstile (set both in production; see *Abuse protection*) |
 
 ## How the resume autofill works
 
@@ -106,6 +107,10 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
   | Enterprise | Custom | Unlimited | Unlimited |
 
   Seats count members plus pending invitations. The billing page shows the amounts Stripe has. The limits live in `src/lib/billing/plans.ts` and `private.plan_limits()`, and must match. Enterprise is set by hand, and Stripe never changes it. Triggers enforce the limits in the database (errcode `53400`), and the app turns that error into an upgrade message.
+- **Features Starter doesn't include** (as the pricing page lists them): the interviewer role, scorecards, and AI answers for custom questions. `planIncludes()` in `src/lib/billing/plans.ts` and `private.plan_includes()` must match.
+  - The database refuses new interviewer invitations, role changes to interviewer and new scorecards on Starter (errcode `53400`, hint `plan_feature`). Accepting an interviewer invitation sent before a downgrade still works.
+  - The parse route never sends a Starter workspace's questions to Claude, so only the standard fields are prefilled.
+  - The UI shows the option as "Essentials and up" instead of failing. Downgrading keeps what's there: existing interviewers keep their role, and submitted scorecards stay readable.
 - **Flow:** choosing a plan → `startCheckout(plan, interval)` creates (once) a Stripe Customer for the workspace and opens Checkout in `subscription` mode, with a 14-day trial the first time only. **Manage billing** opens the Stripe customer portal. The webhook is the source of truth. On each subscription event it re-reads the customer's subscriptions from Stripe and writes `billing_accounts` and `organizations.plan`, so repeated or out-of-order events are harmless. `stripe_events` de-duplicates deliveries and logs disputes, refunds and fraud warnings.
 - **Setup:**
   1. Create a Stripe [sandbox](https://docs.stripe.com/sandboxes) for development (separate from live).
@@ -191,7 +196,7 @@ npm run test:watch  # Vitest, watch mode
 
 - **Unit tests** (`src/**/*.test.ts`, Node): redirect safety, error mapping, slugs, every zod schema, the auth and onboarding Server Functions, the invite actions, the `/auth/confirm` route and the proxy. Supabase, `next/navigation` and `next/headers` are mocked (`test/mocks.ts`), so no network or real project is touched.
 - **Component tests** (`*.test.tsx`, jsdom): the sign-up, workspace and team forms with react-hook-form, including server field errors mapped onto fields. Also the pipeline board (drag and drop, undo, filtering), the interview scheduler and scorecard forms, and the command palette.
-- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`, `demographics.sql`): run against a real project. They cover:
+- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`, `demographics.sql`, `abuse_and_plans.sql`): run against a real project. They cover:
   - onboarding RPCs and tenant isolation;
   - interviewer visibility and `move_application`;
   - the team directory and summaries;
@@ -201,10 +206,15 @@ npm run test:watch  # Vitest, watch mode
   - the email outbox: idempotency, claiming and access (`email_outbox.sql`);
   - the candidate portal: verified-email matching, no leaks of internal data, responses, withdrawals, edits and the staff write guard (`portal.sql`);
   - matching team emails for the apply check (`team_apply.sql`);
-  - self-identification storage, privacy and admin-only totals (`demographics.sql`). Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
+  - self-identification storage, privacy and admin-only totals (`demographics.sql`);
+  - rate limits, abandoned-resume cleanup and plan features (`abuse_and_plans.sql`). Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
+
+## Abuse protection
+
+- **Rate limits:** `/api/apply/upload-url`, `/api/apply/parse`, `/api/apply/submit` and `/api/leads` are limited per IP (limits in `src/lib/security/rate-limit.ts`, for example 10 uploads per 10 minutes and 40 per day). Counts live in Postgres (`private.rate_limit_hits`, via `rate_limit_hit()`), so there's no extra service. The IP is never stored, only an HMAC of it. Over the limit gets a 429 with `Retry-After`. If the database can't be reached, requests go through rather than lose an application.
+- **Bot check:** starting an upload (each one can lead to a paid Claude read), submitting an application and requesting a demo need a Cloudflare Turnstile token in the `x-turnstile-token` header. The widget (`src/components/security/turnstile.tsx`) is invisible unless Cloudflare needs a click, and fetches a fresh single-use token for each request. Without `TURNSTILE_SECRET_KEY` the check is skipped and a warning is logged, so local development needs no keys. **Set both keys in production.**
+- **Abandoned uploads:** resumes uploaded more than 24 hours ago that never became part of an application are deleted, file and row, by `GET /api/cron/cleanup`. It runs daily (`cleanup` in `vercel.json`) with the same `CRON_SECRET`, and also clears finished rate-limit windows. Resume ids only live in the open tab, never in the saved draft, so nothing else can still reach them. A submission after that gets "upload it again".
 
 ## Before launch
 
-- Cloudflare Turnstile and per-IP rate limiting on `/api/apply/*` (marked `TODO` in the routes)
 - Background job (Inngest) for embeddings, confirmation emails and recruiter summaries
-- Retention job for resumes that were uploaded but never submitted

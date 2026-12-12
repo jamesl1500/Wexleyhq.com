@@ -28,7 +28,18 @@ export type InterviewRow = {
 const UTC_DAY = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
 
 /** Interviews grouped by day in the viewer's time zone (UTC until hydrated). */
-export function InterviewList({ rows, now, emptyText }: { rows: InterviewRow[]; now: string; emptyText: string }) {
+export function InterviewList({
+  rows,
+  now,
+  emptyText,
+  scorecardsEnabled = true,
+}: {
+  rows: InterviewRow[];
+  now: string;
+  emptyText: string;
+  /** False on Starter, where scorecards need an upgrade. */
+  scorecardsEnabled?: boolean;
+}) {
   const hydrated = useHydrated();
   const nowDate = new Date(now);
   if (rows.length === 0) return <p className="rounded-xl border border-dashed border-stone-300 bg-white px-6 py-10 text-center text-sm text-stone-500">{emptyText}</p>;
@@ -122,7 +133,7 @@ export function InterviewList({ rows, now, emptyText }: { rows: InterviewRow[]; 
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {r.mine && r.myScorecard?.submitted_at && <RecommendationPill value={r.myScorecard.recommendation} />}
-                    {r.mine && past && !r.myScorecard?.submitted_at && app && (
+                    {scorecardsEnabled && r.mine && past && !r.myScorecard?.submitted_at && app && (
                       <Link href={`/dashboard/applications/${app.id}`} className={cx(buttonClass.primary, "h-8")}>
                         Write scorecard
                       </Link>

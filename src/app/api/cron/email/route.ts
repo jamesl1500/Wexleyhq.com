@@ -1,5 +1,5 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { cronAuthorized } from "@/lib/cron";
 import { deliverDue, purgeOldEmails, type DeliveryReport } from "@/lib/email/outbox";
 
 /**
@@ -16,7 +16,7 @@ const BATCH = 10;
 const BUDGET_MS = 40_000;
 
 export async function GET(request: Request) {
-  if (!authorized(request.headers.get("authorization"))) {
+  if (!cronAuthorized(request.headers.get("authorization"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -34,12 +34,4 @@ export async function GET(request: Request) {
   // Cheap and idempotent: only rows that still have a body are touched.
   await purgeOldEmails();
   return NextResponse.json(total);
-}
-
-function authorized(header: string | null): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || !header) return false;
-  const expected = Buffer.from(`Bearer ${secret}`);
-  const given = Buffer.from(header);
-  return given.length === expected.length && timingSafeEqual(given, expected);
 }

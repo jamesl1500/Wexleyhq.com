@@ -1,4 +1,6 @@
 import "server-only";
+import { cache } from "react";
+import { isPlanId, type PlanId } from "@/lib/billing/plans";
 import { readFormSchema } from "@/lib/jobs/form-schema";
 import { createClient } from "@/lib/supabase/server";
 import { searchTerm, type StageKind } from "./schemas";
@@ -375,6 +377,14 @@ export async function getTeamOptions(orgId: string) {
   const rows = check(await supabase.rpc("org_directory", { p_org: orgId })) ?? [];
   return rows.map((m) => ({ id: m.user_id, name: m.full_name || m.email, email: m.email, role: m.role }));
 }
+
+/** The workspace's plan, for showing or hiding paid features. Every member can read it (RLS). */
+export const getOrgPlan = cache(async (orgId: string): Promise<PlanId> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("organizations").select("plan").eq("id", orgId).maybeSingle();
+  if (error) console.error("plan lookup failed", error);
+  return isPlanId(data?.plan) ? data.plan : "free";
+});
 
 export async function getOrgSettings(orgId: string) {
   const supabase = await createClient();

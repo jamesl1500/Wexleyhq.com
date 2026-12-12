@@ -50,8 +50,8 @@ export default function GuidesPage() {
           className="group grid gap-8 rounded-3xl bg-stone-950 p-8 transition hover:bg-stone-900 sm:p-12 lg:grid-cols-[2fr_1fr]"
         >
           <div>
-            <p className="text-xs font-semibold tracking-wide text-brand-300 uppercase">Featured · {featured.category}</p>
-            <h2 className="mt-4 text-2xl font-semibold tracking-tight text-balance text-white sm:text-3xl">{featured.title}</h2>
+            <p className="font-mono text-xs tracking-[0.16em] text-brand-300 uppercase">Featured · {featured.category}</p>
+            <h2 className="font-heading mt-4 text-2xl font-semibold tracking-[-0.02em] text-balance text-white sm:text-3xl">{featured.title}</h2>
             <p className="mt-4 leading-7 text-stone-300">{featured.description}</p>
           </div>
           <div className="flex items-end lg:justify-end">

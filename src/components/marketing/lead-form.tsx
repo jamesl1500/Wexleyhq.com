@@ -6,6 +6,7 @@ import { readAttribution } from "@/lib/marketing/attribution";
 import { COMPANY_SIZES, HIRING_VOLUMES } from "@/lib/marketing/lead-options";
 import type { LeadRequest } from "@/lib/marketing/leads";
 import { cx } from "./ui";
+import { turnstileHeaders, useTurnstile } from "@/components/security/turnstile";
 
 type Kind = "demo" | "early_access";
 
@@ -32,6 +33,7 @@ function usePlanParam() {
 
 export function LeadForm({ kind }: { kind: Kind }) {
   const router = useRouter();
+  const turnstile = useTurnstile("lead");
   const planParam = usePlanParam();
   const plan = planParam && PLAN_LABELS[planParam] ? planParam : null;
   const [status, setStatus] = useState<"idle" | "submitting" | "error">("idle");
@@ -66,7 +68,7 @@ export function LeadForm({ kind }: { kind: Kind }) {
     try {
       const res = await fetch("/api/leads", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...turnstileHeaders(await turnstile.getToken()) },
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
@@ -137,6 +139,7 @@ export function LeadForm({ kind }: { kind: Kind }) {
         </p>
       )}
 
+      {turnstile.widget}
       <button
         type="submit"
         disabled={status === "submitting"}
