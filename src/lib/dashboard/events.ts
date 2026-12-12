@@ -28,6 +28,20 @@ function listText(parts: string[]): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");
 }
 
+/** Things candidates do themselves. These have no actor, and neither do events whose author deleted their account. */
+const CANDIDATE_EVENTS = new Set([
+  "application.submitted",
+  "application.withdrawn",
+  "application.updated",
+  "interview.response",
+  "candidate.deletion_requested",
+]);
+
+export function isCandidateEvent(type: string, payload: unknown): boolean {
+  if (CANDIDATE_EVENTS.has(type)) return true;
+  return Boolean(payload && typeof payload === "object" && (payload as Record<string, unknown>).picked_by === "candidate");
+}
+
 export function describeEvent(type: string, payload: Payload): string {
   const p = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
   switch (type) {
@@ -78,6 +92,8 @@ export function describeEvent(type: string, payload: Payload): string {
       const parts = [...fields, ...(answers ? [answers === 1 ? "1 answer" : `${answers} answers`] : [])];
       return parts.length ? `Candidate updated their application: ${listText(parts)}` : "Candidate updated their application";
     }
+    case "candidate.deletion_requested":
+      return "Candidate asked for their data to be deleted";
     default:
       return type.replace(/[._]/g, " ");
   }

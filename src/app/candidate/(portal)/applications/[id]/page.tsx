@@ -20,8 +20,9 @@ import {
   type PortalInterview,
 } from "@/lib/portal/model";
 import { portalApplicationPath } from "@/lib/portal/paths";
-import { getPortalApplication } from "@/lib/portal/queries";
+import { getDeletionRequestedAt, getPortalApplication } from "@/lib/portal/queries";
 import { InterviewResponse } from "./interview-response";
+import { RequestDeletion } from "./request-deletion";
 import { SlotPicker } from "./slot-picker";
 import { WithdrawButton } from "./withdraw";
 
@@ -41,6 +42,7 @@ async function Application({ params, searchParams }: Pick<Props, "params" | "sea
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const app = await getPortalApplication(id);
   if (!app) notFound();
+  const deletionRequestedAt = await getDeletionRequestedAt(app.id);
   const editable = canEdit(app.status);
   const editHref = `${portalApplicationPath(app.id)}/edit`;
 
@@ -186,6 +188,17 @@ async function Application({ params, searchParams }: Pick<Props, "params" | "sea
           )}
           {canWithdraw(app.status) && <WithdrawButton applicationId={app.id} orgName={app.org.name} jobTitle={app.job.title} />}
         </div>
+      </div>
+
+      <div className="mt-6 text-xs leading-5 text-stone-500">
+        {deletionRequestedAt ? (
+          <p role="status">
+            You asked {app.org.name} to delete your data on <LocalTime iso={deletionRequestedAt} style="date" />. They&apos;ll handle
+            it from here.
+          </p>
+        ) : (
+          <RequestDeletion applicationId={app.id} orgName={app.org.name} />
+        )}
       </div>
     </div>
   );

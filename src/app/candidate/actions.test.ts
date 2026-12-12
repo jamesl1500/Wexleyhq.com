@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   notifyResponse: vi.fn(),
   notifyWithdrawn: vi.fn(),
   notifyPicked: vi.fn(),
+  notifyDeletion: vi.fn(),
   getApp: vi.fn(),
   redirect: vi.fn(),
 }));
@@ -20,13 +21,14 @@ vi.mock("@/lib/email/notify", () => ({
   notifyInterviewResponse: h.notifyResponse,
   notifyApplicationWithdrawn: h.notifyWithdrawn,
   notifySlotPicked: h.notifyPicked,
+  notifyDeletionRequested: h.notifyDeletion,
 }));
 vi.mock("next/cache", () => ({ refresh: h.refresh }));
 vi.mock("next/navigation", () => ({ redirect: h.redirect }));
 vi.mock("@/lib/portal/queries", () => ({ getPortalApplication: h.getApp }));
 
 const { after } = await import("next/server");
-const { pickInterviewSlot, respondToInterview, sendCandidateLink, updateApplication, withdrawApplication } = await import("./actions");
+const { pickInterviewSlot, requestDataDeletion, respondToInterview, sendCandidateLink, updateApplication, withdrawApplication } = await import("./actions");
 
 const IV = "83e3a2c6-94a5-46d7-8123-8e9fa0b1c2d3";
 const APP = "50b0df93-6172-43a4-9ef0-5b6c7d8e9fa0";
@@ -85,6 +87,23 @@ describe("sendCandidateLink", () => {
     expect((await sendCandidateLink({ email: "nope" })).fieldErrors?.email).toBeTruthy();
     h.otp.mockResolvedValue({ error: { code: "over_email_send_rate_limit", message: "slow" } });
     expect((await sendCandidateLink({ email: "ada@example.com" })).error).toBeTruthy();
+  });
+});
+
+describe("requestDataDeletion", () => {
+  it("emails the admins once, however often it's sent", async () => {
+    h.rpc.mockResolvedValueOnce({ data: true, error: null }).mockResolvedValueOnce({ data: false, error: null });
+    expect(await requestDataDeletion(APP)).toEqual({});
+    expect(await requestDataDeletion(APP)).toEqual({});
+    expect(h.rpc).toHaveBeenCalledWith("portal_request_deletion", { p_application: APP });
+    await runAfter();
+    expect(h.notifyDeletion).toHaveBeenCalledExactlyOnceWith(APP);
+  });
+
+  it("explains an application that's gone", async () => {
+    h.rpc.mockResolvedValue({ data: null, error: { code: "P0002", message: "x" } });
+    expect((await requestDataDeletion(APP)).error).toMatch(/removed by the hiring team/);
+    expect((await requestDataDeletion("nope")).error).toBeTruthy();
   });
 });
 

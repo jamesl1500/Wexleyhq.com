@@ -202,6 +202,7 @@ export type Database = {
       candidates: {
         Row: {
           created_at: string
+          deletion_requested_at: string | null
           email: string
           embedding: string | null
           full_name: string
@@ -214,6 +215,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          deletion_requested_at?: string | null
           email: string
           embedding?: string | null
           full_name: string
@@ -226,6 +228,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deletion_requested_at?: string | null
           email?: string
           embedding?: string | null
           full_name?: string
@@ -586,7 +589,7 @@ export type Database = {
       notes: {
         Row: {
           application_id: string
-          author_id: string
+          author_id: string | null
           body: string
           created_at: string
           id: string
@@ -596,7 +599,7 @@ export type Database = {
         }
         Insert: {
           application_id: string
-          author_id: string
+          author_id?: string | null
           body: string
           created_at?: string
           id?: string
@@ -606,7 +609,7 @@ export type Database = {
         }
         Update: {
           application_id?: string
-          author_id?: string
+          author_id?: string | null
           body?: string
           created_at?: string
           id?: string
@@ -863,7 +866,7 @@ export type Database = {
       }
       scorecards: {
         Row: {
-          author_id: string
+          author_id: string | null
           created_at: string
           id: string
           interview_id: string
@@ -875,7 +878,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
-          author_id: string
+          author_id?: string | null
           created_at?: string
           id?: string
           interview_id: string
@@ -887,7 +890,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          author_id?: string
+          author_id?: string | null
           created_at?: string
           id?: string
           interview_id?: string
@@ -924,6 +927,34 @@ export type Database = {
       create_organization: {
         Args: { p_name: string; p_slug: string }
         Returns: string
+      }
+      delete_account: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      delete_candidate: {
+        Args: { p_org: string; p_candidate: string }
+        Returns: undefined
+      }
+      delete_organization: {
+        Args: { p_org: string; p_owner: string }
+        Returns: undefined
+      }
+      pending_file_deletions: {
+        Args: { p_limit?: number }
+        Returns: { id: number; bucket: string; path: string }[]
+      }
+      finish_file_deletions: {
+        Args: { p_ids: number[] }
+        Returns: undefined
+      }
+      portal_request_deletion: {
+        Args: { p_application: string }
+        Returns: boolean
+      }
+      portal_deletion_requested_at: {
+        Args: { p_application: string }
+        Returns: string | null
       }
       leave_organization: {
         Args: { p_org: string }

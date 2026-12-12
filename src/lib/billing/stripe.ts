@@ -17,8 +17,8 @@ export function planAvailable(plan: PaidPlanId): boolean {
 
 /**
  * The server's Stripe client. Use a restricted key (rk_…) with only the
- * permissions this app needs (see the README): Customers, Checkout Sessions and
- * Customer portal (write); Subscriptions, Prices and Charges (read).
+ * permissions this app needs (see the README): Customers, Checkout Sessions,
+ * Customer portal and Subscriptions (write); Prices and Charges (read).
  */
 export function getStripe(): Stripe {
   const key = process.env.STRIPE_SECRET_KEY;

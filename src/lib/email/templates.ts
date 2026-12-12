@@ -439,6 +439,47 @@ export function applicationWithdrawn(d: ApplicationWithdrawnData): RenderedEmail
   };
 }
 
+export type DeletionRequestedData = {
+  recipientName: string | null;
+  candidateName: string;
+  orgName: string;
+  accent?: string;
+  logoUrl?: string | null;
+  applicationUrl: string;
+};
+
+export function deletionRequested(d: DeletionRequestedData): RenderedEmail {
+  const name = firstName(d.recipientName);
+  const next =
+    "Privacy laws often set a deadline for answering, and hiring rules may require you to keep some records. Check what applies to you, then delete the candidate from the bottom of their page.";
+  return {
+    subject: subject(`${d.candidateName} asked you to delete their data`),
+    html: layout({
+      preheader: `${d.candidateName} wants ${d.orgName} to delete their data.`,
+      brand: d.orgName,
+      logoUrl: d.logoUrl,
+      accent: d.accent,
+      footer: `You're getting this because you're an admin of ${d.orgName}.`,
+      body: [
+        heading("Data deletion request"),
+        para(esc(name ? `Hi ${name},` : "Hi,")),
+        para(`<strong>${esc(d.candidateName)}</strong> asked ${esc(d.orgName)} to delete everything it holds on them.`),
+        para(esc(next)),
+        button("Open candidate", d.applicationUrl, d.accent),
+      ].join(""),
+    }),
+    text: plain([
+      name ? `Hi ${name},` : "Hi,",
+      "",
+      `${d.candidateName} asked ${d.orgName} to delete everything it holds on them.`,
+      "",
+      next,
+      "",
+      `Open candidate: ${d.applicationUrl}`,
+    ]),
+  };
+}
+
 export type ApplicationRejectedData = {
   candidateName: string;
   orgName: string;

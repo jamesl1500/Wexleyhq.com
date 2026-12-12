@@ -12,6 +12,7 @@ import {
   applicationReceived,
   applicationRejected,
   applicationWithdrawn,
+  deletionRequested,
   interviewCancelled,
   interviewResponse,
   interviewScheduled,
@@ -514,6 +515,39 @@ export function notifyApplicationWithdrawn(applicationId: string): Promise<void>
           applicationUrl: `${site.url}/dashboard/applications/${app.id}`,
         }),
         idempotencyKey: `application.withdrawn:${app.id}:${member.id}`,
+      })),
+    );
+  });
+}
+
+/** Tell the owners and admins, who are the ones able to delete, that a candidate wants their data gone. */
+export function notifyDeletionRequested(applicationId: string): Promise<void> {
+  return safely("deletion request", async () => {
+    const admin = createAdminClient();
+    const { data: app } = await admin.from("applications").select("id, org_id, candidate_id").eq("id", applicationId).maybeSingle();
+    if (!app) return;
+
+    const [{ data: candidate }, org] = await Promise.all([
+      admin.from("candidates").select("full_name, deletion_requested_at").eq("id", app.candidate_id).maybeSingle(),
+      loadOrg(app.org_id),
+    ]);
+    if (!candidate?.deletion_requested_at || !org) return;
+
+    const admins = await schedulerOrAdmins(org.id, null);
+    await queueEmails(
+      admins.map((member) => ({
+        orgId: org.id,
+        template: "deletion_requested",
+        to: member.email,
+        email: deletionRequested({
+          recipientName: member.name,
+          candidateName: candidate.full_name,
+          orgName: org.name,
+          accent: org.accent,
+          logoUrl: org.logoUrl,
+          applicationUrl: `${site.url}/dashboard/applications/${app.id}`,
+        }),
+        idempotencyKey: `candidate.deletion_requested:${app.id}:${member.id}`,
       })),
     );
   });
