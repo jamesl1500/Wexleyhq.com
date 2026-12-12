@@ -1,16 +1,20 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { jsonError, readJson } from "@/lib/apply/http";
+import { guardPublicRequest } from "@/lib/security/guard";
 import { leadRequest } from "@/lib/marketing/leads";
 
 /**
  * Captures demo requests and early-access sign-ups from the marketing site,
  * with the UTM and referrer attribution the browser collected on landing.
  *
- * TODO before launch: verify a Cloudflare Turnstile token, rate-limit by IP and
- * notify sales (Slack/CRM) from a background job.
+ * Rate-limited and bot-checked.
+ * TODO: notify sales (Slack/CRM) from a background job.
  */
 export async function POST(request: Request) {
+  const blocked = await guardPublicRequest(request, "leads", { human: true });
+  if (blocked) return blocked;
+
   const body = await readJson(request, leadRequest);
   if ("response" in body) return body.response;
   const lead = body.data;

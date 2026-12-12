@@ -905,6 +905,18 @@ export type Database = {
         Args: { p_application: string; p_reason?: string | null }
         Returns: undefined
       }
+      rate_limit_hit: {
+        Args: { p_bucket: string; p_key: string; p_limit: number; p_window_seconds: number }
+        Returns: number
+      }
+      purge_rate_limits: {
+        Args: never
+        Returns: number
+      }
+      claim_abandoned_resumes: {
+        Args: { p_older_than: string; p_limit: number }
+        Returns: string[]
+      }
       record_application_demographics: {
         Args: { p_application: string; p_values: Json }
         Returns: undefined

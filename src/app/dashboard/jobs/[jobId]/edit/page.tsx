@@ -4,7 +4,8 @@ import { z } from "zod";
 import { PageHeader, Skeleton } from "@/components/dashboard/ui";
 import { requireRole } from "@/lib/dashboard/context";
 import { toJobInput } from "@/lib/dashboard/job-input";
-import { getJob } from "@/lib/dashboard/queries";
+import { planIncludes } from "@/lib/billing/plans";
+import { getJob, getOrgPlan } from "@/lib/dashboard/queries";
 import { updateJob } from "../../../actions/jobs";
 import { JobForm } from "../../job-form";
 
@@ -22,7 +23,7 @@ async function EditJob({ params }: { params: PageProps<"/dashboard/jobs/[jobId]/
   const { jobId } = await params;
   if (!z.uuid().safeParse(jobId).success) notFound();
   const { org } = await requireRole("jobs", `/dashboard/jobs/${jobId}/edit`);
-  const job = await getJob(org.orgId, jobId);
+  const [job, plan] = await Promise.all([getJob(org.orgId, jobId), getOrgPlan(org.orgId)]);
   if (!job) notFound();
 
   return (
@@ -41,6 +42,7 @@ async function EditJob({ params }: { params: PageProps<"/dashboard/jobs/[jobId]/
         defaultValues={toJobInput(job)}
         submitLabel="Save changes"
         cancelHref={`/dashboard/jobs/${job.id}`}
+        questionAutofill={planIncludes(plan, "question_autofill")}
       />
     </>
   );

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { describeStatus, isPlanId, planForPrice, planLimitMessage, priceIdFor } from "./plans";
+import { describeStatus, isPlanId, planFeatureMessage, planForPrice, planIncludes, planLimitMessage, priceIdFor } from "./plans";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -55,4 +55,26 @@ describe("planLimitMessage", () => {
 
 it("isPlanId", () => {
   expect(["free", "essentials", "growth", "enterprise", "pro", null].map(isPlanId)).toEqual([true, true, true, true, false, false]);
+});
+
+describe("plan features", () => {
+  it("leaves the interviewer role, scorecards and question autofill off Starter", () => {
+    for (const feature of ["interviewer_role", "scorecards", "question_autofill"] as const) {
+      expect(planIncludes("free", feature)).toBe(false);
+      expect(planIncludes("essentials", feature)).toBe(true);
+      expect(planIncludes("growth", feature)).toBe(true);
+      expect(planIncludes("enterprise", feature)).toBe(true);
+      expect(planIncludes("pro", feature)).toBe(false);
+      expect(planIncludes(null, feature)).toBe(false);
+    }
+  });
+
+  it("explains feature errors, and keeps them apart from limits", () => {
+    const err = { code: "53400", hint: "plan_feature", message: "Scorecards aren't included in your plan" };
+    expect(planFeatureMessage(err)).toBe("Scorecards aren't included in your plan. Upgrade to Essentials or higher in Settings → Plan & billing.");
+    expect(planLimitMessage(err, "seats")).toBeNull();
+    expect(planFeatureMessage({ code: "53400", hint: "upgrade", message: "Your plan allows 3 seats" })).toBeNull();
+    expect(planFeatureMessage({ code: "42501" })).toBeNull();
+    expect(planFeatureMessage(null)).toBeNull();
+  });
 });

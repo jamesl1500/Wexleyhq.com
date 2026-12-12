@@ -10,7 +10,8 @@ import { requireRole } from "@/lib/dashboard/context";
 import { describeEvent } from "@/lib/dashboard/events";
 import { fileSize, formatDate, timeAgo } from "@/lib/dashboard/format";
 import { canMoveCandidates, isAdmin, isStaff } from "@/lib/dashboard/permissions";
-import { getApplication, getOrgSettings, getTeamOptions } from "@/lib/dashboard/queries";
+import { getApplication, getOrgPlan, getOrgSettings, getTeamOptions } from "@/lib/dashboard/queries";
+import { planIncludes } from "@/lib/billing/plans";
 import { safeExternalUrl } from "@/lib/dashboard/schemas";
 import { CandidateNav, CopyButton } from "./candidate-nav";
 import { InterviewsPanel } from "./interviews";
@@ -251,6 +252,7 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
               currentUserId={user.id}
               now={now.toISOString()}
               defaultDuration={settings?.settings.defaultInterviewMinutes}
+              scorecardsEnabled={planIncludes(settings?.plan ?? (await getOrgPlan(org.orgId)), "scorecards")}
             />
           </Card>
 

@@ -18,6 +18,18 @@ beforeEach(() => {
 });
 
 describe("changeMemberRole", () => {
+  it("explains when the plan doesn't include the interviewer role", async () => {
+    state.db = createQueryMock({
+      org_members: [
+        { data: { user_id: OTHER, role: "recruiter" } },
+        { error: { code: "53400", hint: "plan_feature", message: "The interviewer role isn't included in your plan" } },
+      ],
+    });
+    expect((await changeMemberRole({ userId: OTHER, role: "interviewer" })).error).toMatch(
+      /^The interviewer role isn't included in your plan\. Upgrade/,
+    );
+  });
+
   it("changes a teammate's role", async () => {
     state.db = createQueryMock({ org_members: [{ data: { user_id: OTHER, role: "recruiter" } }, { data: [{ user_id: OTHER }] }] });
     expect(await changeMemberRole({ userId: OTHER, role: "hiring_manager" })).toEqual({});

@@ -5,7 +5,8 @@ import { cx } from "@/components/marketing/ui";
 import { requireRole } from "@/lib/dashboard/context";
 import { plural } from "@/lib/dashboard/format";
 import { isStaff } from "@/lib/dashboard/permissions";
-import { listInterviews } from "@/lib/dashboard/queries";
+import { getOrgPlan, listInterviews } from "@/lib/dashboard/queries";
+import { planIncludes } from "@/lib/billing/plans";
 import { InterviewList, type InterviewRow } from "./interview-list";
 
 export const metadata = { title: "Interviews" };
@@ -28,7 +29,8 @@ async function Interviews({ searchParams }: { searchParams: PageProps<"/dashboar
   const scope = staff && params.scope === "all" ? "all" : "mine";
   const now = new Date();
   const recentSince = now.getTime() - RECENT_DAYS * 86_400_000;
-  const rows = await listInterviews(org.orgId, user.id, scope, new Date(recentSince));
+  const [rows, plan] = await Promise.all([listInterviews(org.orgId, user.id, scope, new Date(recentSince)), getOrgPlan(org.orgId)]);
+  const scorecardsEnabled = planIncludes(plan, "scorecards");
 
   const view: InterviewRow[] = rows.map((r) => ({
     id: r.id,
@@ -50,7 +52,7 @@ async function Interviews({ searchParams }: { searchParams: PageProps<"/dashboar
     const end = endOf(r);
     return end !== null && end < now.getTime();
   });
-  const owed = past.filter((r) => r.mine && !r.myScorecard?.submitted_at);
+  const owed = scorecardsEnabled ? past.filter((r) => r.mine && !r.myScorecard?.submitted_at) : [];
   const recent = [...past].reverse();
 
   return (
@@ -116,7 +118,7 @@ async function Interviews({ searchParams }: { searchParams: PageProps<"/dashboar
           <h2 className="mb-3 text-base font-semibold text-stone-950">
             Last {RECENT_DAYS} days <span className="font-normal text-stone-500">({recent.length})</span>
           </h2>
-          <InterviewList rows={recent} now={now.toISOString()} emptyText="" />
+          <InterviewList rows={recent} now={now.toISOString()} emptyText="" scorecardsEnabled={scorecardsEnabled} />
         </section>
       )}
     </>

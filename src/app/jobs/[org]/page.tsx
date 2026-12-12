@@ -57,7 +57,7 @@ async function Careers({ params }: { params: PageProps<"/jobs/[org]">["params"] 
   return (
     <div style={{ "--accent": accentHex(org.branding.accent) } as React.CSSProperties}>
       <section className="border-b border-stone-200 bg-white">
-        <div className="mx-auto max-w-4xl px-6 py-14 sm:py-16">
+        <div className="mx-auto max-w-6xl px-6 py-14 sm:py-16">
           <p className="animate-fade-up font-mono text-xs tracking-[0.16em] text-(--accent) uppercase">Careers</p>
           <h1 className="mt-2 animate-fade-up text-4xl font-semibold tracking-tight text-balance text-stone-950 [animation-delay:40ms] sm:text-5xl">
             Join {org.name}
@@ -74,7 +74,7 @@ async function Careers({ params }: { params: PageProps<"/jobs/[org]">["params"] 
         </div>
       </section>
 
-      <section className="mx-auto w-full max-w-4xl px-6 py-10 sm:py-12">
+      <section className="mx-auto w-full max-w-6xl px-6 py-10 sm:py-12">
         {roles.length === 0 ? (
           <div className="rounded-xl border border-dashed border-stone-300 bg-white px-6 py-14 text-center">
             <p className="font-medium text-stone-900">No open roles right now</p>

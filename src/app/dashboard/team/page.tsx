@@ -2,10 +2,11 @@ import { Suspense } from "react";
 import { Avatar, Card, PageHeader, Skeleton } from "@/components/dashboard/ui";
 import { appOrigin } from "@/lib/auth/create-invites";
 import { INVITE_ROLES } from "@/lib/auth/onboarding";
+import { planIncludes } from "@/lib/billing/plans";
 import { requireRole } from "@/lib/dashboard/context";
 import { formatDate } from "@/lib/dashboard/format";
 import { ROLE_LABELS, canEditMember, isAdmin, type AssignableRole } from "@/lib/dashboard/permissions";
-import { getTeam } from "@/lib/dashboard/queries";
+import { getOrgPlan, getTeam } from "@/lib/dashboard/queries";
 import { InviteForm, InviteRowControls, MemberControls } from "./team-client";
 
 export const metadata = { title: "Team" };
@@ -24,7 +25,8 @@ export default function TeamPage() {
 async function Team() {
   const { user, org } = await requireRole("staff", "/dashboard/team");
   const admin = isAdmin(org.role);
-  const { members, invites } = await getTeam(org.orgId, admin);
+  const [{ members, invites }, plan] = await Promise.all([getTeam(org.orgId, admin), getOrgPlan(org.orgId)]);
+  const allowInterviewer = planIncludes(plan, "interviewer_role");
   const origin = await appOrigin();
   const now = new Date();
   const roleDescriptions = Object.fromEntries(INVITE_ROLES.map((r) => [r.value, r.description]));
@@ -35,7 +37,7 @@ async function Team() {
         <section>
           <h2 className="mb-3 text-base font-semibold text-stone-950">Invite someone</h2>
           <Card className="p-4 sm:p-5">
-            <InviteForm />
+            <InviteForm allowInterviewer={allowInterviewer} />
           </Card>
         </section>
       )}
@@ -61,7 +63,7 @@ async function Team() {
                   </div>
                 </div>
                 {editable ? (
-                  <MemberControls userId={m.user_id} name={name} role={m.role as AssignableRole} />
+                  <MemberControls userId={m.user_id} name={name} role={m.role as AssignableRole} allowInterviewer={allowInterviewer} />
                 ) : (
                   <span className="text-sm text-stone-600" title={roleDescriptions[m.role]}>
                     {ROLE_LABELS[m.role]}

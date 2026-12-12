@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getMemberships, requireUser } from "@/lib/auth/session";
+import { planIncludes } from "@/lib/billing/plans";
+import { getOrgPlan } from "@/lib/dashboard/queries";
 import { StepCard, StepSkeleton } from "../card";
 import { TeamForm } from "./team-form";
 
@@ -23,7 +25,7 @@ async function TeamStep() {
       title={`Invite your team to ${org.orgName}`}
       lead="Hiring is a team sport. Invite the recruiters, hiring managers and interviewers you work with. Each person only sees what their role needs."
     >
-      <TeamForm />
+      <TeamForm allowInterviewer={planIncludes(await getOrgPlan(org.orgId), "interviewer_role")} />
     </StepCard>
   );
 }

@@ -2,7 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { sendInviteEmails } from "@/lib/email/notify";
-import { planLimitMessage } from "@/lib/billing/plans";
+import { planFeatureMessage, planLimitMessage } from "@/lib/billing/plans";
 import { site } from "@/lib/marketing/site";
 import { createClient } from "@/lib/supabase/server";
 import type { InviteRole } from "./onboarding";
@@ -40,7 +40,7 @@ export async function createInvites(
   // new ones are created. RLS still checks the caller is an admin.
   const { data, error } = await supabase.rpc("replace_invitations", { p_org: orgId, p_invites: rows });
   if (error || !data) {
-    const limit = planLimitMessage(error, "seats");
+    const limit = planFeatureMessage(error) ?? planLimitMessage(error, "seats");
     if (limit) return { error: limit };
     if (error?.code === "23505" && error.hint === "member") {
       return { error: `${error.details || "One of those people"} is already in this workspace.` };

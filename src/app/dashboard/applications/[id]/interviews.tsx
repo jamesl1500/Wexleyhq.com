@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState, useTransition } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -84,12 +85,15 @@ export function InterviewsPanel({
   currentUserId,
   now,
   defaultDuration = 45,
+  scorecardsEnabled = true,
 }: {
   applicationId: string;
   candidateName: string;
   interviews: InterviewView[];
   team: TeamOption[];
   canSchedule: boolean;
+  /** False on Starter: submitted scorecards stay readable, new ones need an upgrade. */
+  scorecardsEnabled?: boolean;
   currentUserId: string;
   now: string;
   /** Workspace default for new interviews, in minutes. */
@@ -211,7 +215,15 @@ export function InterviewsPanel({
                 </ul>
               )}
 
-              {mine && (
+              {mine && !scorecardsEnabled && (
+                <p className="mt-3 text-xs text-stone-500">
+                  Scorecards are on Essentials and up.{" "}
+                  <Link href="/dashboard/settings/billing" className="font-medium text-brand-700 hover:underline">
+                    See plans
+                  </Link>
+                </p>
+              )}
+              {mine && scorecardsEnabled && (
                 <button
                   type="button"
                   onClick={() => setScoring(iv)}

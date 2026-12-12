@@ -5,6 +5,11 @@
       "schedule": "*/15 * * * *",
       "path": "/api/cron/email",
       "requestMethod": "GET"
+    },
+    "cleanup": {
+      "schedule": "17 4 * * *",
+      "path": "/api/cron/cleanup",
+      "requestMethod": "GET"
     }
   }
 }

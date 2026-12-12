@@ -107,10 +107,39 @@ export const PLAN_LIMIT_CODE = "53400";
  * error. The database enforces the limits and its message carries the number
  * ("Your plan allows 5 open jobs"); this adds what to do about it.
  */
-export function planLimitMessage(error: { code?: string; message?: string } | null | undefined, limit: "jobs" | "seats"): string | null {
-  if (error?.code !== PLAN_LIMIT_CODE) return null;
+export function planLimitMessage(
+  error: { code?: string; message?: string; hint?: string } | null | undefined,
+  limit: "jobs" | "seats",
+): string | null {
+  if (error?.code !== PLAN_LIMIT_CODE || error.hint === PLAN_FEATURE_HINT) return null;
   const allows = error.message && /^Your plan allows \d+ [a-z ]+$/.test(error.message) ? `${error.message}.` : "You've reached your plan's limit.";
   return limit === "jobs"
     ? `${allows} Close another job, or upgrade in Settings → Plan & billing.`
     : `${allows} Pending invitations count as seats. Revoke one, or upgrade in Settings → Plan & billing.`;
+}
+
+/**
+ * Features Starter doesn't include, as the pricing page lists them. Must match
+ * private.plan_includes() in the database, which enforces the interviewer role
+ * and scorecards. Question autofill is enforced by the parse route.
+ */
+export type PlanFeature = "interviewer_role" | "scorecards" | "question_autofill";
+
+/** Hint on the 53400 errors raised when a plan doesn't include a feature (limits use "upgrade"). */
+export const PLAN_FEATURE_HINT = "plan_feature";
+
+/** Who sees the feature: every plan except Starter. Unknown plans get the free features. */
+export function planIncludes(plan: string | null | undefined, feature: PlanFeature): boolean {
+  void feature;
+  return isPlanId(plan) && plan !== "free";
+}
+
+/** Short note for a control that needs a paid plan. */
+export const UPGRADE_NOTE = "Essentials and up";
+
+/** A friendly message when a write needed a feature the plan doesn't include, or null for any other error. */
+export function planFeatureMessage(error: { code?: string; message?: string; hint?: string } | null | undefined): string | null {
+  if (error?.code !== PLAN_LIMIT_CODE || error.hint !== PLAN_FEATURE_HINT) return null;
+  const what = error.message?.trim() || "That isn't included in your plan";
+  return `${what}. Upgrade to Essentials or higher in Settings → Plan & billing.`;
 }

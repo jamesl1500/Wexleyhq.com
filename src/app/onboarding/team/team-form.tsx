@@ -7,6 +7,7 @@ import { useFieldArray, useForm } from "react-hook-form";
 import { Alert, SubmitButton, inputClass } from "@/components/auth/form";
 import { ButtonLink, cx } from "@/components/marketing/ui";
 import { INVITE_ROLES } from "@/lib/auth/onboarding";
+import { UPGRADE_NOTE } from "@/lib/billing/plans";
 import { inviteSchema, type InviteInput } from "@/lib/auth/schemas";
 import { applyServerErrors } from "@/lib/hooks/use-server-errors";
 import { inviteTeam, type InviteResult } from "../actions";
@@ -14,7 +15,8 @@ import { inviteTeam, type InviteResult } from "../actions";
 const roleLabel = (value: string) => INVITE_ROLES.find((r) => r.value === value)?.label ?? value;
 const blankRow = { email: "", role: "recruiter" };
 
-export function TeamForm() {
+/** allowInterviewer is false on Starter, where the interviewer role needs an upgrade. */
+export function TeamForm({ allowInterviewer = true }: { allowInterviewer?: boolean }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [invites, setInvites] = useState<InviteResult["invites"]>();
   const {
@@ -71,11 +73,14 @@ export function TeamForm() {
                   className={cx(inputClass, "col-start-1 row-start-2 border-stone-300 sm:col-start-2 sm:row-start-1")}
                   {...register(`invites.${i}.role`)}
                 >
-                  {INVITE_ROLES.map((r) => (
-                    <option key={r.value} value={r.value}>
-                      {r.label}
-                    </option>
-                  ))}
+                  {INVITE_ROLES.map((r) => {
+                    const locked = r.value === "interviewer" && !allowInterviewer;
+                    return (
+                      <option key={r.value} value={r.value} disabled={locked}>
+                        {locked ? `${r.label} (${UPGRADE_NOTE})` : r.label}
+                      </option>
+                    );
+                  })}
                 </select>
                 <button
                   type="button"
@@ -110,7 +115,10 @@ export function TeamForm() {
           {INVITE_ROLES.map((r) => (
             <div key={r.value} className="flex gap-2">
               <dt className="w-32 shrink-0 font-medium text-stone-900">{r.label}</dt>
-              <dd className="text-stone-600">{r.description}</dd>
+              <dd className="text-stone-600">
+                {r.description}
+                {r.value === "interviewer" && !allowInterviewer && ` (${UPGRADE_NOTE})`}
+              </dd>
             </div>
           ))}
         </dl>
