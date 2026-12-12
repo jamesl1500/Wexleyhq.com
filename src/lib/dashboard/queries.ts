@@ -176,7 +176,7 @@ export async function getApplication(orgId: string, applicationId: string) {
     await supabase
       .from("applications")
       .select(
-        `id, job_id, candidate_id, stage_id, answers, ai_prefilled_fields, source, rejected_reason, withdrawn_at, withdrawn_reason, created_at, updated_at,
+        `id, job_id, candidate_id, stage_id, answers, ai_prefilled_fields, source, rejected_reason, rejection_category, rejection_visible_at, rejection_email, withdrawn_at, withdrawn_reason, created_at, updated_at,
          candidates(id, full_name, email, phone, location, links),
          jobs(id, title, form_schema),
          resumes(id, file_name, mime_type, size_bytes, parsed, parse_status)`,
@@ -393,7 +393,7 @@ export async function getOrgSettings(orgId: string) {
   );
   if (!row) return null;
   const { branding, settings, ...rest } = row;
-  return { ...rest, branding: readBranding(branding), settings: readWorkspaceSettings(settings) };
+  return { ...rest, branding: readBranding(branding, rest.id), settings: readWorkspaceSettings(settings) };
 }
 
 /** Billing state and plan usage. billing_accounts is readable by admins only (RLS). */

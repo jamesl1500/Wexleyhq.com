@@ -82,14 +82,20 @@ export type LayoutOptions = {
   /** Name in the header: the hiring company for candidate emails, Wexley otherwise. */
   brand: string;
   accent?: string;
+  /** The company's logo (an https URL), shown in place of the initial. */
+  logoUrl?: string | null;
   body: string;
   /** Short line under the card explaining why they got this email. */
   footer: string;
 };
 
-export function layout({ preheader, brand, accent, body, footer }: LayoutOptions): string {
+export function layout({ preheader, brand, accent, logoUrl, body, footer }: LayoutOptions): string {
   const color = safeColor(accent);
   const initial = esc(brand.trim().charAt(0).toUpperCase() || "W");
+  const logo = logoUrl && safeHref(logoUrl).startsWith("https://") ? safeHref(logoUrl) : null;
+  const mark = logo
+    ? `<td style="width:28px;height:28px"><img src="${logo}" width="28" height="28" alt="" style="display:block;width:28px;height:28px;border-radius:7px;object-fit:contain;background:#ffffff"></td>`
+    : `<td style="width:28px;height:28px;border-radius:7px;background:${color};color:#ffffff;font-size:14px;font-weight:700;text-align:center;line-height:28px">${initial}</td>`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -106,7 +112,7 @@ export function layout({ preheader, brand, accent, body, footer }: LayoutOptions
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:560px">
 <tr><td style="padding:0 4px 16px">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td style="width:28px;height:28px;border-radius:7px;background:${color};color:#ffffff;font-size:14px;font-weight:700;text-align:center;line-height:28px">${initial}</td>
+${mark}
 <td style="padding-left:10px;font-size:15px;font-weight:600;color:${INK}">${esc(brand)}</td>
 </tr></table>
 </td></tr>

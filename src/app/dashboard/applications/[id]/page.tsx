@@ -8,6 +8,7 @@ import { cx } from "@/components/marketing/ui";
 import { parsedResumeSchema } from "@/lib/resume/schema";
 import { requireRole } from "@/lib/dashboard/context";
 import { describeEvent } from "@/lib/dashboard/events";
+import { firstNameOf, rejectionCategoryLabel } from "@/lib/dashboard/rejection";
 import { fileSize, formatDate, timeAgo } from "@/lib/dashboard/format";
 import { canMoveCandidates, isAdmin, isStaff } from "@/lib/dashboard/permissions";
 import { getApplication, getOrgPlan, getOrgSettings, getTeamOptions } from "@/lib/dashboard/queries";
@@ -84,7 +85,24 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
         }
         actions={
           <div className="flex flex-wrap items-start gap-3">
-            {canMoveCandidates(org.role) && <StageControl applicationId={app.id} currentStageId={app.stage_id} stages={app.stages} />}
+            {canMoveCandidates(org.role) && (
+              <StageControl
+                applicationId={app.id}
+                candidateName={candidate?.full_name ?? null}
+                currentStageId={app.stage_id}
+                stages={app.stages}
+                preview={
+                  settings && app.job
+                    ? {
+                        message: settings.settings.rejectionMessage,
+                        company: settings.name,
+                        jobTitle: app.job.title,
+                        firstName: firstNameOf(candidate?.full_name),
+                      }
+                    : null
+                }
+              />
+            )}
             {staff && (
               <CandidateNav
                 previous={app.previous ? { id: app.previous.id, name: app.previous.candidates?.full_name ?? "Candidate" } : null}
@@ -104,10 +122,29 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
         </div>
       )}
 
-      {stage?.kind === "rejected" && app.rejected_reason && (
-        <p className="-mt-4 mb-6 text-sm text-stone-600">
-          <span className="font-medium">Rejection reason:</span> {app.rejected_reason}
-        </p>
+      {stage?.kind === "rejected" && (app.rejected_reason || app.rejection_category || app.rejection_email) && (
+        <div className="-mt-4 mb-6 space-y-1 text-sm text-stone-600">
+          {(app.rejection_category || app.rejected_reason) && (
+            <p>
+              <span className="font-medium">Rejection reason:</span>{" "}
+              {[rejectionCategoryLabel(app.rejection_category), app.rejected_reason].filter(Boolean).join(". ")}
+            </p>
+          )}
+          {app.rejection_email && app.rejection_visible_at && (
+            <p>
+              {new Date(app.rejection_visible_at) > now ? (
+                <>
+                  Rejection email scheduled for <LocalTime iso={app.rejection_visible_at} />. Moving them to another stage before
+                  then cancels it.
+                </>
+              ) : (
+                <>
+                  Rejection email due <LocalTime iso={app.rejection_visible_at} />.
+                </>
+              )}
+            </p>
+          )}
+        </div>
       )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">

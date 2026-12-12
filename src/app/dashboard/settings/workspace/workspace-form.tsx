@@ -9,6 +9,7 @@ import { selectClass } from "@/components/dashboard/ui";
 import { cx } from "@/components/marketing/ui";
 import { INTERVIEW_DURATIONS } from "@/lib/dashboard/schemas";
 import { ACCENTS, accentHex, workspaceSettingsSchema, type WorkspaceSettingsInput } from "@/lib/dashboard/settings";
+import { DEFAULT_REJECTION_MESSAGE, MESSAGE_PLACEHOLDERS, fillMessage } from "@/lib/dashboard/rejection";
 import { applyServerErrors } from "@/lib/hooks/use-server-errors";
 import { updateWorkspaceSettings } from "../../actions/workspace";
 
@@ -27,7 +28,10 @@ export function WorkspaceForm({ defaults }: { defaults: Values }) {
     control,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<Values>({ resolver: zodResolver(workspaceSettingsSchema) as never, defaultValues: defaults });
-  const [name, intro, accent, website, showSalary] = useWatch({ control, name: ["name", "intro", "accent", "website", "showSalary"] });
+  const [name, intro, accent, website, showSalary, rejectionMessage] = useWatch({
+    control,
+    name: ["name", "intro", "accent", "website", "showSalary", "rejectionMessage"],
+  });
 
   const onSubmit = handleSubmit(async () => {
     setError(null);
@@ -137,6 +141,49 @@ export function WorkspaceForm({ defaults }: { defaults: Values }) {
             </select>
             <p className="mt-1.5 text-sm text-stone-500">Pre-selected when anyone schedules an interview.</p>
           </div>
+        </section>
+
+        <section className={cx(card, "animate-fade-up [animation-delay:160ms]")}>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-semibold text-stone-950">Rejection email</h2>
+              <p className="mt-1 text-sm text-stone-600">
+                Sent when you reject someone and choose to email them. It never includes your internal reason.
+              </p>
+            </div>
+            {rejectionMessage?.trim() !== DEFAULT_REJECTION_MESSAGE && (
+              <button
+                type="button"
+                className="shrink-0 text-sm font-medium text-brand-700 hover:underline"
+                onClick={() => setValue("rejectionMessage", DEFAULT_REJECTION_MESSAGE, { shouldDirty: true })}
+              >
+                Use the default
+              </button>
+            )}
+          </div>
+          <label htmlFor="rejection-message" className="sr-only">
+            Rejection email message
+          </label>
+          <textarea
+            id="rejection-message"
+            rows={7}
+            maxLength={2000}
+            aria-invalid={errors.rejectionMessage ? true : undefined}
+            aria-describedby="rejection-message-hint"
+            className={cx(selectClass, "mt-4 h-auto w-full py-2.5 pr-3 leading-6")}
+            {...register("rejectionMessage")}
+          />
+          {errors.rejectionMessage && <p className="mt-1 text-sm text-rose-600">{errors.rejectionMessage.message}</p>}
+          <p id="rejection-message-hint" className="mt-1.5 text-sm text-stone-500">
+            Placeholders: {MESSAGE_PLACEHOLDERS.map((p) => <code key={p} className="mx-0.5 rounded-sm bg-stone-100 px-1 text-xs">{p}</code>)}.
+            The email starts with &ldquo;Hi first name,&rdquo; and ends with a link to your other open roles.
+          </p>
+          <details className="mt-3 text-sm">
+            <summary className="font-medium text-stone-700">Preview</summary>
+            <div className="mt-2 rounded-lg bg-stone-50 p-4 whitespace-pre-line text-stone-700 ring-1 ring-stone-200">
+              {`Hi Ada,\n\n${fillMessage(rejectionMessage?.trim() || DEFAULT_REJECTION_MESSAGE, { firstName: "Ada", jobTitle: "Senior Engineer", company: name || "Your company" })}`}
+            </div>
+          </details>
         </section>
 
         <div className="sticky bottom-4 z-10 flex items-center justify-end gap-3">

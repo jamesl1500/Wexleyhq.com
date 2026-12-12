@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DEMOGRAPHIC_FIELDS, demographicsConfigSchema } from "@/lib/jobs/demographics";
 import { isTimeZone } from "@/lib/time-zone";
 import { ASSIGNABLE_ROLES } from "./permissions";
+import { rejectionFields } from "./rejection";
 
 /**
  * Validation for dashboard forms, shared by react-hook-form in the browser and
@@ -125,7 +126,10 @@ export const jobStatusSchema = z.object({ jobId: z.uuid(), status: z.enum(JOB_ST
 export const moveSchema = z.object({
   applicationId: z.uuid(),
   stageId: z.uuid(),
-  reason: z.string().trim().max(500, "Use 500 characters or fewer").optional(),
+  reason: rejectionFields.reason,
+  /** Only used when the stage is a Rejected stage. */
+  category: rejectionFields.category.optional(),
+  timing: rejectionFields.timing.optional(),
 });
 
 export const noteSchema = z.object({

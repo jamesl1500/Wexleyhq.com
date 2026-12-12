@@ -5,6 +5,7 @@ import { Card, Skeleton } from "@/components/dashboard/ui";
 import { appOrigin } from "@/lib/auth/create-invites";
 import { requireRole } from "@/lib/dashboard/context";
 import { getOrgSettings } from "@/lib/dashboard/queries";
+import { BrandingImages } from "./branding-images";
 import { WorkspaceForm } from "./workspace-form";
 
 export const metadata = { title: "Workspace settings" };
@@ -33,7 +34,14 @@ async function Workspace() {
           accent: settings.branding.accent,
           showSalary: settings.settings.showSalary,
           defaultInterviewMinutes: String(settings.settings.defaultInterviewMinutes),
+          rejectionMessage: settings.settings.rejectionMessage,
         }}
+      />
+      <BrandingImages
+        orgName={settings.name}
+        accent={settings.branding.accent}
+        logoUrl={settings.branding.logoUrl}
+        coverUrl={settings.branding.coverUrl}
       />
       <Card className="max-w-2xl animate-fade-up p-6 [animation-delay:120ms]">
         <h2 className="text-sm font-semibold text-stone-950">Careers page address</h2>

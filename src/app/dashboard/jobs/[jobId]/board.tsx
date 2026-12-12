@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useMemo, useOptimistic, useState, useTransition, type CSSProperties, type DragEvent } from "react";
 import { Alert } from "@/components/auth/form";
+import { RejectDialog, type RejectPreview, type RejectValues } from "@/components/dashboard/reject-dialog";
 import { formatLocal, useHydrated } from "@/components/dashboard/motion";
 import { useToast } from "@/components/dashboard/toast";
 import { AiBadge, Avatar, StageBadge, selectClass } from "@/components/dashboard/ui";
 import { cx } from "@/components/marketing/ui";
-import { timeAgo } from "@/lib/dashboard/format";
+import { plural, timeAgo } from "@/lib/dashboard/format";
+import { firstNameOf, rejectedToast } from "@/lib/dashboard/rejection";
 import type { StageKind } from "@/lib/dashboard/schemas";
-import { moveApplication } from "../../actions/applications";
+import { moveApplication, rejectApplications } from "../../actions/applications";
 
 export type BoardStage = { id: string; name: string; kind: StageKind };
 export type BoardApplication = {
@@ -43,25 +45,33 @@ const COLUMN_ACCENT: Record<StageKind, string> = {
  * Kanban-style pipeline. Drag a card to another column (or use its stage menu,
  * which also works from the keyboard). Moves show immediately (useOptimistic),
  * roll back on their own if the server refuses, and can be undone from a toast.
+ * Moving into Rejected asks why first; tick cards to reject several at once.
  */
 export function Board({
   stages,
   applications,
   canMove,
   now,
+  rejectPreview = null,
 }: {
   stages: BoardStage[];
   applications: BoardApplication[];
   canMove: boolean;
   now: string;
+  /** The rejection email, for the reject dialog's preview (firstName is filled per candidate). */
+  rejectPreview?: Omit<RejectPreview, "firstName"> | null;
 }) {
   const toast = useToast();
   const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
-  const [optimistic, applyMove] = useOptimistic(applications, (state, move: { id: string; stageId: string }) =>
-    state.map((a) => (a.id === move.id ? { ...a, stage_id: move.stageId, updated_at: new Date().toISOString() } : a)),
+  const [optimistic, applyMove] = useOptimistic(applications, (state, move: { ids: string[]; stageId: string }) =>
+    state.map((a) => (move.ids.includes(a.id) ? { ...a, stage_id: move.stageId, updated_at: new Date().toISOString() } : a)),
   );
+  /** Cards ticked for a bulk reject. */
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  /** What the reject dialog is for: one card being moved, or the ticked cards. */
+  const [rejecting, setRejecting] = useState<{ ids: string[]; stageId: string } | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<Sort>("newest");
@@ -70,18 +80,20 @@ export function Board({
   const nowDate = useMemo(() => new Date(now), [now]);
   const stageName = (id: string) => stages.find((s) => s.id === id)?.name ?? "another stage";
 
-  const send = (id: string, stageId: string, name: string, undoTo: string | null) => {
+  const rejectedStage = stages.find((s) => s.kind === "rejected");
+
+  const send = (id: string, stageId: string, name: string, undoTo: string | null, rejection?: RejectValues) => {
     setError(null);
     startTransition(async () => {
-      applyMove({ id, stageId });
-      const res = await moveApplication({ applicationId: id, stageId });
+      applyMove({ ids: [id], stageId });
+      const res = await moveApplication({ applicationId: id, stageId, ...rejection });
       if (res.error) {
         setError(res.error);
         return;
       }
       if (undoTo) {
         toast.show({
-          message: `Moved ${name} to ${stageName(stageId)}`,
+          message: rejection ? rejectedToast(name, rejection.timing) : `Moved ${name} to ${stageName(stageId)}`,
           // Undo doesn't look at the board's state, which is stale by the time it's clicked.
           action: { label: "Undo", onClick: () => send(id, undoTo, name, null) },
         });
@@ -94,8 +106,68 @@ export function Board({
   const move = (id: string, stageId: string) => {
     const app = optimistic.find((a) => a.id === id);
     if (!app || app.stage_id === stageId) return;
+    if (stages.find((s) => s.id === stageId)?.kind === "rejected") {
+      setRejecting({ ids: [id], stageId });
+      return;
+    }
     send(id, stageId, app.candidates?.full_name ?? "Candidate", app.stage_id);
   };
+
+  /** Ticked cards that can still be rejected (the selection survives filtering, so recheck). */
+  const selectable = (a: BoardApplication) => stages.find((s) => s.id === a.stage_id)?.kind !== "rejected";
+  const selectedApps = optimistic.filter((a) => selected.has(a.id) && selectable(a));
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const rejectMany = (apps: BoardApplication[], values: RejectValues) => {
+    if (!rejectedStage) return;
+    const previous = new Map(apps.map((a) => [a.id, a.stage_id]));
+    const ids = [...previous.keys()];
+    setError(null);
+    setSelected(new Set());
+    startTransition(async () => {
+      applyMove({ ids, stageId: rejectedStage.id });
+      const res = await rejectApplications({ applicationIds: ids, ...values });
+      if (res.error || res.fieldErrors) {
+        setError(res.error ?? "We couldn't reject those candidates. Please try again.");
+        return;
+      }
+      const count = res.rejected ?? ids.length;
+      toast.show({
+        message: rejectedToast(plural(count, "candidate"), values.timing),
+        action: {
+          label: "Undo",
+          onClick: () =>
+            startTransition(async () => {
+              const results = await Promise.all(ids.map((id) => moveApplication({ applicationId: id, stageId: previous.get(id)! })));
+              const failed = results.filter((r) => r.error).length;
+              if (failed) setError(`${plural(failed, "candidate")} couldn't be moved back. Refresh and check the board.`);
+              else toast.show({ message: `${plural(ids.length, "candidate")} moved back`, tone: "info" });
+            }),
+        },
+      });
+    });
+  };
+
+  const confirmReject = (values: RejectValues) => {
+    const job = rejecting;
+    setRejecting(null);
+    if (!job) return;
+    if (job.ids.length === 1) {
+      const app = optimistic.find((a) => a.id === job.ids[0]);
+      setSelected((prev) => (prev.has(job.ids[0]) ? new Set([...prev].filter((id) => id !== job.ids[0])) : prev));
+      if (app) send(app.id, job.stageId, app.candidates?.full_name ?? "Candidate", app.stage_id, values);
+      return;
+    }
+    rejectMany(optimistic.filter((a) => job.ids.includes(a.id)), values);
+  };
+
+  const rejectingOne = rejecting?.ids.length === 1 ? optimistic.find((a) => a.id === rejecting.ids[0]) : undefined;
 
   const term = filter.trim().toLowerCase();
   const byStage = new Map(stages.map((s) => [s.id, [] as BoardApplication[]]));
@@ -172,8 +244,36 @@ export function Board({
         </label>
       </div>
 
-      {canMove && (
-        <p className="mb-3 hidden text-xs text-stone-500 sm:block">Drag cards between columns, or use the stage menu on each card.</p>
+      {canMove && selectedApps.length > 0 ? (
+        <div
+          role="region"
+          aria-label="Selected candidates"
+          className="sticky top-2 z-10 mb-3 flex animate-fade-in flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-900 px-3 py-2 text-sm text-white shadow-lg"
+        >
+          <span className="font-medium" role="status">
+            {plural(selectedApps.length, "candidate")} selected
+          </span>
+          <span className="flex items-center gap-2">
+            <button type="button" className="rounded-md px-2.5 py-1 text-stone-300 transition hover:bg-white/10 hover:text-white" onClick={() => setSelected(new Set())}>
+              Clear
+            </button>
+            {rejectedStage && (
+              <button
+                type="button"
+                className="rounded-md bg-white px-3 py-1 font-semibold text-rose-700 transition hover:bg-rose-50"
+                onClick={() => setRejecting({ ids: selectedApps.map((a) => a.id), stageId: rejectedStage.id })}
+              >
+                Reject selected
+              </button>
+            )}
+          </span>
+        </div>
+      ) : (
+        canMove && (
+          <p className="mb-3 hidden text-xs text-stone-500 sm:block">
+            Drag cards between columns, or use the stage menu on each card. Tick cards to reject several at once.
+          </p>
+        )
       )}
 
       <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-4 sm:mx-0 sm:px-0">
@@ -228,6 +328,9 @@ export function Board({
                     dragging={dragging === a.id}
                     index={i}
                     onMove={(stageId) => move(a.id, stageId)}
+                    selectable={canMove && stage.kind !== "rejected"}
+                    selected={selected.has(a.id)}
+                    onToggle={() => toggle(a.id)}
                     onDragStart={(e) => {
                       e.dataTransfer.setData("text/x-wexley-application", a.id);
                       e.dataTransfer.effectAllowed = "move";
@@ -254,6 +357,19 @@ export function Board({
           );
         })}
       </div>
+
+      <RejectDialog
+        open={rejecting !== null}
+        count={rejecting?.ids.length ?? 1}
+        who={rejectingOne?.candidates?.full_name}
+        preview={
+          rejectPreview
+            ? { ...rejectPreview, firstName: rejecting?.ids.length === 1 ? firstNameOf(rejectingOne?.candidates?.full_name) : null }
+            : null
+        }
+        onClose={() => setRejecting(null)}
+        onConfirm={confirmReject}
+      />
     </div>
   );
 }
@@ -268,6 +384,9 @@ function Card({
   dragging,
   index,
   onMove,
+  selectable,
+  selected,
+  onToggle,
   onDragStart,
   onDragEnd,
 }: {
@@ -280,6 +399,9 @@ function Card({
   dragging: boolean;
   index: number;
   onMove: (stageId: string) => void;
+  selectable: boolean;
+  selected: boolean;
+  onToggle: () => void;
   onDragStart: (e: DragEvent) => void;
   onDragEnd: () => void;
 }) {
@@ -302,10 +424,33 @@ function Card({
         "group animate-card-in rounded-lg bg-white p-3 shadow-xs ring-1 ring-stone-200 transition duration-200",
         canMove && "cursor-grab hover:-translate-y-0.5 hover:shadow-md hover:ring-stone-300 active:cursor-grabbing",
         dragging && "scale-[0.98] opacity-40",
+        selected && "ring-2 ring-brand-500",
       )}
     >
       <div className="flex items-start gap-2.5">
-        <Avatar name={name} className="size-7 text-[0.6875rem] transition group-hover:bg-brand-100 group-hover:text-brand-700" />
+        {selectable ? (
+          <span className="relative size-7 shrink-0">
+            <Avatar
+              name={name}
+              className={cx(
+                "size-7 text-[0.6875rem] transition group-hover:opacity-0 pointer-coarse:opacity-0",
+                selected && "opacity-0",
+              )}
+            />
+            <input
+              type="checkbox"
+              checked={selected}
+              onChange={onToggle}
+              aria-label={`Select ${name}`}
+              className={cx(
+                "absolute inset-0 m-auto size-4 cursor-pointer accent-brand-600 transition group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100",
+                selected ? "opacity-100" : "opacity-0",
+              )}
+            />
+          </span>
+        ) : (
+          <Avatar name={name} className="size-7 text-[0.6875rem] transition group-hover:bg-brand-100 group-hover:text-brand-700" />
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <Link

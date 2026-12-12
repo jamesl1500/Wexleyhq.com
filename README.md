@@ -87,12 +87,20 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
 - **Interviews and scorecards:** staff schedule interviews from a candidate's page through `schedule_interview()` and cancel them through `cancel_interview()`. Each RPC writes the interview and its audit event in one transaction. A trigger only accepts interviewers who belong to the workspace. Interviewers submit a scorecard: four 1–4 ratings, a recommendation and notes. They can't see each other's scorecards; staff see them all. `/dashboard/interviews` lists everyone's own schedule and any scorecards they still owe.
 - **Working fast:** ⌘K / Ctrl+K (or `/`) opens a command palette that searches candidates and jobs. `g` then a letter jumps between pages (`g j` for Jobs). `j` / `k` step through a job's candidates. Ctrl+Enter saves a note.
 - **Board:** drag cards between columns, or use each card's stage menu from the keyboard. Moves show immediately, roll back if the server refuses, and can be undone from the toast. Cards flag candidates idle for a week or more and show the next interview.
+- **Rejecting:** moving a candidate into Rejected (from the board, its stage menu or the candidate page) opens a dialog. It asks for a reason from a fixed list (stored in `applications.rejection_category`, for reporting) and an optional note. Both stay internal. It also asks when to email the candidate: tomorrow (the default), in 2 days, within half an hour, or not at all. Tick cards on the board to reject up to 200 at once (`reject_applications()`, which uses each job's Rejected stage and skips anyone already rejected).
+  - The email is queued with `send_after` set to that time. Until then the candidate portal shows their previous status and hides the rejection from their timeline (`rejection_visible_at`).
+  - Undo from the toast, or moving them to any other stage before the email goes out, cancels it: a trigger marks the pending outbox row `cancelled`.
+  - The wording is a workspace setting (Settings → Workspace → Rejection email) with `{first_name}`, `{job_title}` and `{company}` placeholders. The internal reason is never included.
 - **Overview:** `org_insights()` returns 14 days of applications, the funnel for open jobs, stalled candidates and sources in one call. Times show in the viewer's time zone.
 - **Performance:** RLS policies check `org_id in (select private.staff_org_ids())`, which runs once per query rather than once per row. On 20k applications that took a count from 2.3 s to 5 ms. The overview and job list are single RPCs (`org_overview`, `job_summaries`), and candidate pagination fetches one extra row instead of counting.
 
 ## Settings
 
-- **Workspace settings** are stored in `organizations.branding` (`accent`, `intro`, `website`) and `organizations.settings` (`show_salary`, `default_interview_minutes`). `src/lib/dashboard/settings.ts` reads them with safe defaults, so bad stored values never reach a page. The careers pages use the accent, intro and website. Hidden salaries are left out of the page and the JobPosting structured data.
+- **Workspace settings** are stored in `organizations.branding` (`accent`, `intro`, `website`) and `organizations.settings` (`show_salary`, `default_interview_minutes`, `rejection_message`, which is null for the default wording). `src/lib/dashboard/settings.ts` reads them with safe defaults, so bad stored values never reach a page. The careers pages use the accent, intro and website. Hidden salaries are left out of the page and the JobPosting structured data.
+- **Logo and cover photo:** admins upload them under Settings → Workspace. They appear on the careers pages (the logo in the header, the cover above the intro, the cover as the link preview), in emails to candidates, and as the logo in the job's structured data.
+  - Files live in the public `org-branding` bucket (PNG, JPG or WebP; logo up to 2 MB, cover up to 5 MB; no SVG, since it can carry script). Nobody but the service role writes there: `startBrandingUpload` hands an admin a one-time signed upload URL under their workspace's folder.
+  - `saveBrandingImage` then downloads the file and checks its size and first bytes before recording the path in `branding.logo_path` / `cover_path`. It deletes anything that fails, and the image it replaces.
+  - `readBranding` only accepts paths the app could have written for that workspace, since `branding` is admin-writable jsonb. Saving the rest of the workspace settings keeps both images.
 - **Column grants:** signed-in users can only update `name`, `branding` and `settings` on `organizations`. The plan, slug and custom domain change only on the server.
 
 ## Billing (Stripe)
@@ -177,6 +185,7 @@ Two kinds of email, sent two ways:
   | Team invitation | Invitee | An admin invites someone |
   | Interview response | Whoever scheduled it (or owners and admins) | A candidate confirms or asks for another time |
   | Application withdrawn | Job creator (or owners and admins) | A candidate withdraws |
+  | Not moving forward | Candidate | They're rejected with an email; held until the chosen time and cancelled if they're moved back first |
 
   Templates are in `src/lib/email/templates.ts`. In development, preview them all at `/dev/emails`. Interview emails attach a calendar invite (`.ics`).
 - **Delivery:** emails are written to `public.email_outbox` (service role only), then sent right after the response. Anything that fails goes back in the queue with backoff (1, 5, 15, 60 and 240 minutes, 6 attempts). Each email has an idempotency key, also sent to Resend, so it can't go out twice. `GET /api/cron/email` sends anything still due and clears bodies older than 30 days. Vercel Schedules runs it every 15 minutes (`email-outbox` in `vercel.json`) and sends `Authorization: Bearer $CRON_SECRET`.
@@ -195,8 +204,8 @@ npm run test:watch  # Vitest, watch mode
 ```
 
 - **Unit tests** (`src/**/*.test.ts`, Node): redirect safety, error mapping, slugs, every zod schema, the auth and onboarding Server Functions, the invite actions, the `/auth/confirm` route and the proxy. Supabase, `next/navigation` and `next/headers` are mocked (`test/mocks.ts`), so no network or real project is touched.
-- **Component tests** (`*.test.tsx`, jsdom): the sign-up, workspace and team forms with react-hook-form, including server field errors mapped onto fields. Also the pipeline board (drag and drop, undo, filtering), the interview scheduler and scorecard forms, and the command palette.
-- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`, `demographics.sql`, `abuse_and_plans.sql`): run against a real project. They cover:
+- **Component tests** (`*.test.tsx`, jsdom): the sign-up, workspace and team forms with react-hook-form, including server field errors mapped onto fields. Also the pipeline board (drag and drop, undo, filtering, the reject dialog and bulk reject), the interview scheduler and scorecard forms, and the command palette.
+- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`, `demographics.sql`, `abuse_and_plans.sql`, `rejections.sql`): run against a real project. They cover:
   - onboarding RPCs and tenant isolation;
   - interviewer visibility and `move_application`;
   - the team directory and summaries;
@@ -207,7 +216,8 @@ npm run test:watch  # Vitest, watch mode
   - the candidate portal: verified-email matching, no leaks of internal data, responses, withdrawals, edits and the staff write guard (`portal.sql`);
   - matching team emails for the apply check (`team_apply.sql`);
   - self-identification storage, privacy and admin-only totals (`demographics.sql`);
-  - rate limits, abandoned-resume cleanup and plan features (`abuse_and_plans.sql`). Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
+  - rate limits, abandoned-resume cleanup and plan features (`abuse_and_plans.sql`);
+  - rejections: recorded reasons, timing limits, the portal hiding a pending rejection, undo cancelling the email, and bulk rejects staying inside the workspace (`rejections.sql`). Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
 
 ## Abuse protection
 

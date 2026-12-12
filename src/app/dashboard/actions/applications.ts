@@ -4,25 +4,41 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
 import { actionContext } from "@/lib/dashboard/context";
+import { DEFAULT_TIMING, rejectSchema, rejectionSendAt, type RejectionTiming } from "@/lib/dashboard/rejection";
 import { moveSchema, noteSchema } from "@/lib/dashboard/schemas";
+import { notifyApplicationsRejected } from "@/lib/email/notify";
 import { createClient } from "@/lib/supabase/server";
 
 export type ApplicationActionResult = { error?: string; fieldErrors?: FieldErrors };
 
-/** Move a candidate to another stage (or reject them, with an optional reason). */
+/** The database arguments for a rejection's email timing. */
+function rejectionTiming(timing: RejectionTiming | undefined) {
+  const sendAt = rejectionSendAt(timing ?? DEFAULT_TIMING);
+  return { p_visible_at: sendAt?.toISOString() ?? null, p_email: sendAt !== null };
+}
+
+/**
+ * Move a candidate to another stage. Into a Rejected stage it also records the
+ * reason and schedules the candidate's email (held until then, so it can be
+ * undone by moving them back).
+ */
 export async function moveApplication(input: unknown): Promise<ApplicationActionResult> {
   const ctx = await actionContext("staff");
   if ("error" in ctx) return ctx;
 
   const parsed = moveSchema.safeParse(input);
   if (!parsed.success) return { error: "That isn't a valid move." };
+  const { applicationId, stageId, reason, category, timing } = parsed.data;
 
   const supabase = await createClient();
   // One transaction in the database: stage change and audit event together, under RLS.
-  const { error } = await supabase.rpc("move_application", {
-    p_application: parsed.data.applicationId,
-    p_stage: parsed.data.stageId,
-    p_reason: parsed.data.reason || null,
+  // The rejection fields are ignored unless the stage is a Rejected stage.
+  const { data, error } = await supabase.rpc("move_application", {
+    p_application: applicationId,
+    p_stage: stageId,
+    p_reason: reason || null,
+    p_category: category ?? null,
+    ...rejectionTiming(timing),
   });
   if (error) {
     if (error.code === "P0002") return { error: "That candidate or stage no longer exists. Refresh and try again." };
@@ -30,8 +46,39 @@ export async function moveApplication(input: unknown): Promise<ApplicationAction
     console.error("move_application failed", error);
     return { error: "We couldn't move that candidate. Please try again." };
   }
+  const result = (data ?? {}) as { to_kind?: string; changed?: boolean };
+  if (result.to_kind === "rejected" && result.changed) await notifyApplicationsRejected([applicationId]);
   refresh();
   return {};
+}
+
+export type RejectResult = ApplicationActionResult & { rejected?: number };
+
+/** Reject several candidates at once, each into their own job's Rejected stage. */
+export async function rejectApplications(input: unknown): Promise<RejectResult> {
+  const ctx = await actionContext("staff");
+  if ("error" in ctx) return ctx;
+
+  const parsed = rejectSchema.safeParse(input);
+  if (!parsed.success) return { fieldErrors: toFieldErrors(parsed.error) };
+  const { applicationIds, reason, category, timing } = parsed.data;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("reject_applications", {
+    p_applications: [...new Set(applicationIds)],
+    p_reason: reason || null,
+    p_category: category,
+    ...rejectionTiming(timing),
+  });
+  if (error) {
+    if (error.code === "42501") return { error: "You don't have permission to do that." };
+    console.error("reject_applications failed", error);
+    return { error: "We couldn't reject those candidates. Please try again." };
+  }
+  const rejected = (data ?? []) as string[];
+  if (rejected.length) await notifyApplicationsRejected(rejected);
+  refresh();
+  return { rejected: rejected.length };
 }
 
 export async function addNote(input: unknown): Promise<ApplicationActionResult> {

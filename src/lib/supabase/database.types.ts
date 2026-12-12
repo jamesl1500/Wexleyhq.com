@@ -119,6 +119,10 @@ export type Database = {
           job_id: string
           org_id: string
           rejected_reason: string | null
+          rejection_category: string | null
+          rejected_from_kind: Database["public"]["Enums"]["stage_kind"] | null
+          rejection_visible_at: string | null
+          rejection_email: boolean
           resume_id: string | null
           source: string | null
           stage_id: string
@@ -135,6 +139,10 @@ export type Database = {
           job_id: string
           org_id: string
           rejected_reason?: string | null
+          rejection_category?: string | null
+          rejected_from_kind?: Database["public"]["Enums"]["stage_kind"] | null
+          rejection_visible_at?: string | null
+          rejection_email?: boolean
           resume_id?: string | null
           source?: string | null
           stage_id: string
@@ -151,6 +159,10 @@ export type Database = {
           job_id?: string
           org_id?: string
           rejected_reason?: string | null
+          rejection_category?: string | null
+          rejected_from_kind?: Database["public"]["Enums"]["stage_kind"] | null
+          rejection_visible_at?: string | null
+          rejection_email?: boolean
           resume_id?: string | null
           source?: string | null
           stage_id?: string
@@ -271,6 +283,7 @@ export type Database = {
         Row: {
           id: string
           org_id: string | null
+          application_id: string | null
           template: string
           to_email: string
           from_name: string | null
@@ -292,6 +305,7 @@ export type Database = {
         Insert: {
           id?: string
           org_id?: string | null
+          application_id?: string | null
           template: string
           to_email: string
           from_name?: string | null
@@ -313,6 +327,7 @@ export type Database = {
         Update: {
           id?: string
           org_id?: string | null
+          application_id?: string | null
           template?: string
           to_email?: string
           from_name?: string | null
@@ -980,8 +995,25 @@ export type Database = {
         }[]
       }
       move_application: {
-        Args: { p_application: string; p_stage: string; p_reason?: string | null }
-        Returns: undefined
+        Args: {
+          p_application: string
+          p_stage: string
+          p_reason?: string | null
+          p_category?: string | null
+          p_visible_at?: string | null
+          p_email?: boolean
+        }
+        Returns: Json
+      }
+      reject_applications: {
+        Args: {
+          p_applications: string[]
+          p_reason?: string | null
+          p_category?: string | null
+          p_visible_at?: string | null
+          p_email?: boolean
+        }
+        Returns: string[]
       }
       org_directory: {
         Args: { p_org: string }

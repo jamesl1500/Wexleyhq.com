@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { esc, safeColor, safeHref } from "./html";
 import { buildIcs } from "./ics";
 import { EMAIL_SAMPLES } from "./samples";
-import { applicationReceived, formatWhen, interviewScheduled, teamInvite } from "./templates";
+import { applicationReceived, applicationRejected, formatWhen, interviewScheduled, teamInvite } from "./templates";
 
 describe("email templates", () => {
   it.each(Object.entries(EMAIL_SAMPLES))("%s renders a complete email", (_name, sample) => {
@@ -65,6 +65,57 @@ describe("email templates", () => {
     const without = interviewScheduled({ ...base, meetingUrl: null });
     expect(without.html).not.toContain("Join the meeting");
     expect(without.text).toContain("Where: Details to follow");
+  });
+});
+
+describe("company logo", () => {
+  const base = {
+    candidateName: "Ada Lovelace",
+    orgName: "Acme",
+    jobTitle: "Engineer",
+    careersUrl: "https://wexleyhq.com/jobs/acme",
+    portalUrl: "https://wexleyhq.com/candidate",
+  };
+
+  it("shows the logo in the header instead of the initial", () => {
+    const html = applicationReceived({ ...base, logoUrl: "https://proj.supabase.co/storage/v1/object/public/org-branding/a/logo.png" }).html;
+    expect(html).toContain('<img src="https://proj.supabase.co/storage/v1/object/public/org-branding/a/logo.png"');
+  });
+
+  it("ignores anything but an https URL", () => {
+    for (const logoUrl of ["javascript:alert(1)", "http://insecure.example/logo.png", null]) {
+      expect(applicationReceived({ ...base, logoUrl }).html).not.toContain("<img");
+    }
+  });
+});
+
+describe("applicationRejected", () => {
+  const base = {
+    candidateName: "Ada Lovelace",
+    orgName: "Acme",
+    jobTitle: "Engineer",
+    careersUrl: "https://wexleyhq.com/jobs/acme",
+  };
+
+  it("greets the candidate and fills the workspace's message", () => {
+    const email = applicationRejected({ ...base, message: "Thanks for applying for {job_title}.\n\nWe chose someone else at {company}." });
+    expect(email.subject).toContain("Acme");
+    expect(email.text).toContain("Hi Ada,");
+    expect(email.text).toContain("Thanks for applying for Engineer.");
+    expect(email.text).toContain("We chose someone else at Acme.");
+    expect(email.text).toContain("https://wexleyhq.com/jobs/acme");
+    expect(email.html).toContain("<p");
+  });
+
+  it("escapes what the workspace wrote", () => {
+    const email = applicationRejected({ ...base, message: "<script>alert(1)</script> {first_name}" });
+    expect(email.html).not.toContain("<script>");
+    expect(email.html).toContain("&lt;script&gt;");
+  });
+
+  it("never mentions the internal reason", () => {
+    const email = applicationRejected({ ...base, message: "Thanks." });
+    expect(email.text).not.toMatch(/reason|category/i);
   });
 });
 

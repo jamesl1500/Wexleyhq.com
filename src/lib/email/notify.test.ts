@@ -15,7 +15,7 @@ vi.mock("./outbox", () => ({
   },
 }));
 
-const { notifyApplicationSubmitted, notifyApplicationWithdrawn, notifyInterviewCancelled, notifyInterviewResponse, sendInviteEmails } =
+const { notifyApplicationSubmitted, notifyApplicationWithdrawn, notifyApplicationsRejected, notifyInterviewCancelled, notifyInterviewResponse, sendInviteEmails } =
   await import("./notify");
 
 function setDb(tables: Parameters<typeof createQueryMock>[0]) {
@@ -100,6 +100,7 @@ describe("notifyInterviewCancelled", () => {
     orgId: "org1",
     orgName: "Acme",
     accent: "#4f46e5",
+    logoUrl: null,
     applicationId: "app1",
     title: "Intro",
     start: new Date("2026-12-15T19:00:00Z"),
@@ -208,5 +209,36 @@ describe("notifyApplicationWithdrawn", () => {
     setDb({ applications: { data: { ...application, withdrawn_at: null, withdrawn_reason: null } } });
     await notifyApplicationWithdrawn("app1");
     expect(h.queued).toEqual([]);
+  });
+});
+
+describe("notifyApplicationsRejected", () => {
+  const at = "2026-12-11T12:00:00.000Z";
+  const rejectedApp = { ...application, withdrawn_at: null, rejection_email: true, rejection_visible_at: at };
+
+  it("holds the email until the rejection becomes visible, using the workspace's message", async () => {
+    setDb({
+      applications: { data: [rejectedApp, { ...rejectedApp, id: "app2", rejection_email: false }, { ...rejectedApp, id: "app3", withdrawn_at: at }] },
+      candidates: { data: [{ id: "cand1", full_name: "Ada Lovelace", email: "ada@example.com" }] },
+      jobs: { data: [{ id: "job1", title: "Engineer" }] },
+      organizations: { data: { ...org, settings: { rejection_message: "Sorry, {first_name}. {job_title} is filled." } } },
+    });
+    await notifyApplicationsRejected(["app1", "app2", "app3"]);
+
+    expect(h.queued).toHaveLength(1);
+    const [email] = h.queued;
+    expect(email.template).toBe("application_rejected");
+    expect(email.to).toBe("ada@example.com");
+    expect(email.fromName).toBe("Acme via Wexley");
+    expect(email.sendAfter?.toISOString()).toBe(at);
+    expect(email.applicationId).toBe("app1");
+    expect(email.idempotencyKey).toBe(`application.rejected:app1:${Date.parse(at)}`);
+    expect(email.email.text).toContain("Sorry, Ada. Engineer is filled.");
+  });
+
+  it("does nothing for an empty list", async () => {
+    setDb({});
+    await notifyApplicationsRejected([]);
+    expect(h.queued).toHaveLength(0);
   });
 });
