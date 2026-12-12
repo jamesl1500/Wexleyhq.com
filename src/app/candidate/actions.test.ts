@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   refresh: vi.fn(),
   notifyResponse: vi.fn(),
   notifyWithdrawn: vi.fn(),
+  notifyPicked: vi.fn(),
   getApp: vi.fn(),
   redirect: vi.fn(),
 }));
@@ -18,13 +19,14 @@ vi.mock("@/lib/auth/create-invites", () => ({ appOrigin: async () => "https://ap
 vi.mock("@/lib/email/notify", () => ({
   notifyInterviewResponse: h.notifyResponse,
   notifyApplicationWithdrawn: h.notifyWithdrawn,
+  notifySlotPicked: h.notifyPicked,
 }));
 vi.mock("next/cache", () => ({ refresh: h.refresh }));
 vi.mock("next/navigation", () => ({ redirect: h.redirect }));
 vi.mock("@/lib/portal/queries", () => ({ getPortalApplication: h.getApp }));
 
 const { after } = await import("next/server");
-const { respondToInterview, sendCandidateLink, updateApplication, withdrawApplication } = await import("./actions");
+const { pickInterviewSlot, respondToInterview, sendCandidateLink, updateApplication, withdrawApplication } = await import("./actions");
 
 const IV = "83e3a2c6-94a5-46d7-8123-8e9fa0b1c2d3";
 const APP = "50b0df93-6172-43a4-9ef0-5b6c7d8e9fa0";
@@ -83,6 +85,33 @@ describe("sendCandidateLink", () => {
     expect((await sendCandidateLink({ email: "nope" })).fieldErrors?.email).toBeTruthy();
     h.otp.mockResolvedValue({ error: { code: "over_email_send_rate_limit", message: "slow" } });
     expect((await sendCandidateLink({ email: "ada@example.com" })).error).toBeTruthy();
+  });
+});
+
+describe("pickInterviewSlot", () => {
+  const slot = "2026-12-20T15:00:00.000Z";
+
+  it("books the time, then sends the invites", async () => {
+    expect(await pickInterviewSlot({ interviewId: IV, slot })).toEqual({});
+    expect(h.rpc).toHaveBeenCalledWith("portal_pick_slot", { p_interview: IV, p_slot: slot });
+    await runAfter();
+    expect(h.notifyPicked).toHaveBeenCalledWith(IV);
+  });
+
+  it("says when someone else just took the time, and refreshes the list", async () => {
+    h.rpc.mockResolvedValue({ error: { code: "55000", message: "That time is no longer available", hint: "slot_taken" } });
+    expect(await pickInterviewSlot({ interviewId: IV, slot })).toEqual({
+      error: "Sorry, that time was just taken. Please choose another.",
+      slotTaken: true,
+    });
+    expect(h.refresh).toHaveBeenCalled();
+    await runAfter();
+    expect(h.notifyPicked).not.toHaveBeenCalled();
+  });
+
+  it("refuses a malformed time without calling the database", async () => {
+    expect((await pickInterviewSlot({ interviewId: IV, slot: "tomorrow" })).error).toBeTruthy();
+    expect(h.rpc).not.toHaveBeenCalled();
   });
 });
 

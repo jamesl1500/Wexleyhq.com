@@ -14,6 +14,7 @@ import {
   canEdit,
   canRespond,
   canWithdraw,
+  isClosed,
   splitInterviews,
   type PortalDetail,
   type PortalInterview,
@@ -21,6 +22,7 @@ import {
 import { portalApplicationPath } from "@/lib/portal/paths";
 import { getPortalApplication } from "@/lib/portal/queries";
 import { InterviewResponse } from "./interview-response";
+import { SlotPicker } from "./slot-picker";
 import { WithdrawButton } from "./withdraw";
 
 export const metadata: Metadata = { title: "Application" };
@@ -93,6 +95,21 @@ async function Application({ params, searchParams }: Pick<Props, "params" | "sea
           )}
         </p>
       </section>
+
+      {app.slot_offers.length > 0 && !isClosed(app.status) && (
+        <section aria-labelledby="pick-heading" className="mt-8">
+          <h2 id="pick-heading" className="text-sm font-semibold text-stone-500">
+            Choose {app.slot_offers.length === 1 ? "an interview time" : "interview times"}
+          </h2>
+          <ul className="mt-3 space-y-3">
+            {app.slot_offers.map((offer) => (
+              <li key={offer.id}>
+                <SlotPicker offer={offer} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {upcoming.length > 0 && (
         <section aria-labelledby="upcoming-heading" className="mt-8">

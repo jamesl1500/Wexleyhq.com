@@ -34,6 +34,7 @@ const EVENT_DOT: Record<string, string> = {
   stage_changed: "bg-brand-500",
   "interview.scheduled": "bg-violet-500",
   "interview.cancelled": "bg-stone-400",
+  "interview.slots_offered": "bg-violet-300",
   "scorecard.submitted": "bg-emerald-500",
   "interview.response": "bg-amber-400",
   "application.withdrawn": "bg-stone-500",

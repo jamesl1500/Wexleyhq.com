@@ -11,7 +11,7 @@ import { cx } from "@/components/marketing/ui";
 import { plural, timeAgo } from "@/lib/dashboard/format";
 import { firstNameOf, rejectedToast } from "@/lib/dashboard/rejection";
 import type { StageKind } from "@/lib/dashboard/schemas";
-import { moveApplication, rejectApplications } from "../../actions/applications";
+import { moveApplication, moveApplications, rejectApplications } from "../../actions/applications";
 
 export type BoardStage = { id: string; name: string; kind: StageKind };
 export type BoardApplication = {
@@ -154,6 +154,41 @@ export function Board({
     });
   };
 
+  const moveMany = (stageId: string) => {
+    const apps = selectedApps.filter((a) => a.stage_id !== stageId);
+    if (!apps.length) return;
+    const previous = new Map(apps.map((a) => [a.id, a.stage_id]));
+    const ids = [...previous.keys()];
+    setError(null);
+    setSelected(new Set());
+    startTransition(async () => {
+      applyMove({ ids, stageId });
+      const res = await moveApplications({ applicationIds: ids, stageId });
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      const moved = res.moved ?? [];
+      toast.show({
+        message: `Moved ${plural(moved.length, "candidate")} to ${stageName(stageId)}`,
+        ...(moved.length
+          ? {
+              action: {
+                label: "Undo",
+                onClick: () =>
+                  startTransition(async () => {
+                    const results = await Promise.all(moved.map((id) => moveApplication({ applicationId: id, stageId: previous.get(id)! })));
+                    const failed = results.filter((r) => r.error).length;
+                    if (failed) setError(`${plural(failed, "candidate")} couldn't be moved back. Refresh and check the board.`);
+                    else toast.show({ message: `${plural(moved.length, "candidate")} moved back`, tone: "info" });
+                  }),
+              },
+            }
+          : {}),
+      });
+    });
+  };
+
   const confirmReject = (values: RejectValues) => {
     const job = rejecting;
     setRejecting(null);
@@ -257,6 +292,24 @@ export function Board({
             <button type="button" className="rounded-md px-2.5 py-1 text-stone-300 transition hover:bg-white/10 hover:text-white" onClick={() => setSelected(new Set())}>
               Clear
             </button>
+            <label className="sr-only" htmlFor="board-bulk-move">
+              Move selected to stage
+            </label>
+            <select
+              id="board-bulk-move"
+              value=""
+              onChange={(e) => e.target.value && moveMany(e.target.value)}
+              className={cx(selectClass, "h-7 border-stone-600 bg-stone-800 text-sm text-white")}
+            >
+              <option value="">Move to…</option>
+              {stages
+                .filter((s) => s.kind !== "rejected")
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+            </select>
             {rejectedStage && (
               <button
                 type="button"
@@ -271,7 +324,7 @@ export function Board({
       ) : (
         canMove && (
           <p className="mb-3 hidden text-xs text-stone-500 sm:block">
-            Drag cards between columns, or use the stage menu on each card. Tick cards to reject several at once.
+            Drag cards between columns, or use the stage menu on each card. Tick cards to move or reject several at once.
           </p>
         )
       )}

@@ -110,6 +110,14 @@ function ApplicationCard({ application: a, muted }: { application: PortalSummary
                 )}
               </span>
             )}
+            {a.times_to_pick > 0 && (
+              <span className="inline-flex items-center gap-1.5 font-medium text-stone-800">
+                <span className="size-1.5 rounded-full bg-(--accent)" aria-hidden="true" />
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                  Choose an interview time
+                </span>
+              </span>
+            )}
           </div>
         </div>
       </div>

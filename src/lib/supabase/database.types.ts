@@ -348,12 +348,43 @@ export type Database = {
         }
         Relationships: []
       }
+      saved_views: {
+        Row: {
+          id: string
+          org_id: string
+          user_id: string
+          name: string
+          filters: NonNullable<Json>
+          shared: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          org_id: string
+          user_id: string
+          name: string
+          filters?: NonNullable<Json>
+          shared?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          org_id?: string
+          user_id?: string
+          name?: string
+          filters?: NonNullable<Json>
+          shared?: boolean
+          created_at?: string
+        }
+        Relationships: []
+      }
       interviews: {
         Row: {
           candidate_response: string | null
           candidate_note: string | null
           candidate_responded_at: string | null
           time_zone: string | null
+          slot_options: string[]
           application_id: string
           created_at: string
           created_by: string | null
@@ -371,6 +402,7 @@ export type Database = {
           candidate_note?: string | null
           candidate_responded_at?: string | null
           time_zone?: string | null
+          slot_options?: string[]
           application_id: string
           created_at?: string
           created_by?: string | null
@@ -388,6 +420,7 @@ export type Database = {
           candidate_note?: string | null
           candidate_responded_at?: string | null
           time_zone?: string | null
+          slot_options?: string[]
           application_id?: string
           created_at?: string
           created_by?: string | null
@@ -915,6 +948,30 @@ export type Database = {
       portal_respond_interview: {
         Args: { p_interview: string; p_response: string; p_note?: string | null }
         Returns: undefined
+      }
+      bulk_move_applications: {
+        Args: {
+          p_applications: string[]
+          p_stage?: string | null
+          p_kind?: Database["public"]["Enums"]["stage_kind"] | null
+        }
+        Returns: string[]
+      }
+      portal_pick_slot: {
+        Args: { p_interview: string; p_slot: string }
+        Returns: undefined
+      }
+      offer_interview_slots: {
+        Args: {
+          p_application: string
+          p_title: string
+          p_slots: string[]
+          p_duration: number
+          p_interviewers: string[]
+          p_meeting_url?: string | null
+          p_time_zone?: string | null
+        }
+        Returns: string
       }
       portal_withdraw: {
         Args: { p_application: string; p_reason?: string | null }

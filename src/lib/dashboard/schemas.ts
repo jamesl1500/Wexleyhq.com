@@ -33,7 +33,8 @@ export const QUESTION_TYPES = [
   { value: "number", label: "Number" },
 ] as const;
 
-export type StageKind = "applied" | "screen" | "interview" | "offer" | "hired" | "rejected";
+export const CANDIDATE_STAGE_KINDS = ["applied", "screen", "interview", "offer", "hired", "rejected"] as const;
+export type StageKind = (typeof CANDIDATE_STAGE_KINDS)[number];
 
 export const JOB_STATUSES = ["draft", "open", "closed", "archived"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
@@ -170,6 +171,20 @@ export const interviewSchema = z.object({
   timeZone: timeZoneSchema,
 });
 export type InterviewInput = z.input<typeof interviewSchema>;
+
+/** The most times staff can offer a candidate to pick from. */
+export const MAX_SLOTS = 10;
+
+/** Offer the candidate a few times; they pick one in the portal. */
+export const slotOfferSchema = interviewSchema.omit({ scheduledAt: true, notifyCandidate: true }).extend({
+  slots: z
+    .array(z.iso.datetime({ offset: true, message: "Pick a date and time" }))
+    .min(1, "Offer at least one time")
+    .max(MAX_SLOTS, `Offer up to ${MAX_SLOTS} times`)
+    .refine((slots) => new Set(slots.map((s) => Date.parse(s))).size === slots.length, "Each time can only be offered once")
+    .refine((slots) => slots.every((s) => Date.parse(s) > Date.now() + 60 * 60_000), "Offer times at least an hour from now"),
+});
+export type SlotOfferInput = z.input<typeof slotOfferSchema>;
 
 export const RECOMMENDATIONS = [
   { value: "strong_no", label: "Strong no", short: "Strong no" },

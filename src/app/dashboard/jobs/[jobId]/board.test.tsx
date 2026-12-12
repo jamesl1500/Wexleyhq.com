@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const moveApplication = vi.fn();
 const rejectApplications = vi.fn();
+const moveApplications = vi.fn();
 vi.mock("../../actions/applications", () => ({
+  moveApplications: (...a: unknown[]) => moveApplications(...a),
   moveApplication: (...a: unknown[]) => moveApplication(...a),
   rejectApplications: (...a: unknown[]) => rejectApplications(...a),
 }));
@@ -30,6 +32,7 @@ const column = (name: RegExp) => screen.getByRole("region", { name });
 beforeEach(() => {
   moveApplication.mockReset();
   rejectApplications.mockReset();
+  moveApplications.mockReset();
 });
 
 const preview = { message: "Thanks for applying for {job_title}, {first_name}.", company: "Acme", jobTitle: "Engineer" };
@@ -184,6 +187,22 @@ describe("Board", () => {
     await waitFor(() => expect(moveApplication).toHaveBeenCalledTimes(2));
     expect(moveApplication).toHaveBeenCalledWith({ applicationId: "a1", stageId: "s1" });
     expect(moveApplication).toHaveBeenCalledWith({ applicationId: "a2", stageId: "s1" });
+  });
+
+  it("moves ticked candidates to a stage together", async () => {
+    moveApplications.mockResolvedValue({ moved: ["a1", "a2"] });
+    render(
+      <ToastProvider>
+        <Board stages={stages} applications={apps} canMove now="2026-12-10T12:00:00Z" />
+      </ToastProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("Select Ada Lovelace"));
+    await user.click(screen.getByLabelText("Select Grace Hopper"));
+    expect((screen.getByLabelText("Move selected to stage") as HTMLSelectElement).querySelector('option[value="s6"]')).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Move selected to stage"), "s2");
+    await waitFor(() => expect(moveApplications).toHaveBeenCalledWith({ applicationIds: ["a1", "a2"], stageId: "s2" }));
+    expect(await screen.findByText("Moved 2 candidates to Screen")).toBeTruthy();
   });
 
   it("doesn't offer selection to people who can't move candidates", () => {

@@ -12,11 +12,13 @@ const email = vi.hoisted(() => ({
   snapshot: null as null | { orgId: string; start: Date },
   scheduled: vi.fn(),
   cancelled: vi.fn(),
+  offered: vi.fn(),
 }));
 vi.mock("@/lib/email/notify", () => ({
   loadInterview: async () => email.snapshot,
   notifyInterviewScheduled: email.scheduled,
   notifyInterviewCancelled: email.cancelled,
+  notifySlotsOffered: email.offered,
 }));
 const { after } = await import("next/server");
 /** Run whatever the action handed to after(). */
@@ -24,7 +26,7 @@ async function runAfter() {
   for (const [callback] of vi.mocked(after).mock.calls) await (callback as () => Promise<unknown>)();
 }
 
-const { cancelInterview, scheduleInterview, submitScorecard } = await import("./interviews");
+const { cancelInterview, offerInterviewSlots, scheduleInterview, submitScorecard } = await import("./interviews");
 const INTERVIEW = "83e3a2c6-94a5-46d7-8123-8e9fa0b1c2d3";
 
 const valid = {
@@ -41,6 +43,56 @@ const ratings = { skills: 4, problem_solving: 3, communication: 0, collaboration
 beforeEach(() => {
   resetState();
   email.snapshot = null;
+  email.offered.mockReset();
+});
+
+describe("offerInterviewSlots", () => {
+  const soon = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+  const offer = (slots: string[]) => ({
+    applicationId: APP,
+    title: "Intro call",
+    slots,
+    durationMinutes: "30",
+    interviewerIds: [USER],
+    meetingUrl: "",
+    timeZone: "America/New_York",
+  });
+
+  it("creates the offer through the RPC and emails the candidate", async () => {
+    state.rpc.mockResolvedValue({ data: INTERVIEW, error: null });
+    const slots = [soon(48), soon(24)];
+    expect(await offerInterviewSlots(offer(slots))).toEqual({ id: INTERVIEW });
+    expect(state.rpc).toHaveBeenCalledWith("offer_interview_slots", {
+      p_application: APP,
+      p_title: "Intro call",
+      p_slots: slots,
+      p_duration: 30,
+      p_interviewers: [USER],
+      p_meeting_url: null,
+      p_time_zone: "America/New_York",
+    });
+    await runAfter();
+    expect(email.offered).toHaveBeenCalledWith(INTERVIEW, { timeZone: "America/New_York", schedulerId: USER });
+  });
+
+  it("checks the times before reaching the database", async () => {
+    expect((await offerInterviewSlots(offer([]))).fieldErrors?.slots).toMatch(/at least one/);
+    expect((await offerInterviewSlots(offer([soon(0.5)]))).fieldErrors?.slots).toMatch(/an hour from now/);
+    const t = soon(24);
+    expect((await offerInterviewSlots(offer([t, t]))).fieldErrors?.slots).toMatch(/only be offered once/);
+    expect((await offerInterviewSlots(offer(Array.from({ length: 11 }, (_, i) => soon(24 + i))))).fieldErrors?.slots).toMatch(/up to 10/);
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it("shows the database's objection on the times field", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "22023", message: "Offer between 1 and 10 times" } });
+    expect((await offerInterviewSlots(offer([soon(24)]))).fieldErrors).toEqual({ slots: "Offer between 1 and 10 times" });
+  });
+
+  it("is staff only", async () => {
+    asRole("interviewer");
+    expect(await offerInterviewSlots(offer([soon(24)]))).toEqual({ error: "You don't have permission to do that." });
+  });
 });
 
 describe("scheduleInterview", () => {

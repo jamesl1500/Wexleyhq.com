@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState, useTransition } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Alert } from "@/components/auth/form";
 import { Dialog } from "@/components/dashboard/dialog";
@@ -14,12 +14,13 @@ import { cx } from "@/components/marketing/ui";
 import { ROLE_LABELS, type Role } from "@/lib/dashboard/permissions";
 import {
   INTERVIEW_DURATIONS,
+  MAX_SLOTS,
   RECOMMENDATIONS,
   SCORECARD_CRITERIA,
   averageRating,
   type CriterionKey,
 } from "@/lib/dashboard/schemas";
-import { cancelInterview, scheduleInterview, submitScorecard } from "../../actions/interviews";
+import { cancelInterview, offerInterviewSlots, scheduleInterview, submitScorecard } from "../../actions/interviews";
 
 export type ScorecardView = {
   id: string;
@@ -40,6 +41,8 @@ export type InterviewView = {
   scorecards: ScorecardView[];
   candidate_response?: string | null;
   candidate_note?: string | null;
+  /** Times offered to the candidate, while they haven't picked one. */
+  slot_options?: string[];
 };
 export type TeamOption = { id: string; name: string; email: string; role: Role };
 
@@ -144,6 +147,7 @@ export function InterviewsPanel({
       <ul className="mt-3 space-y-3">
         {interviews.map((iv, idx) => {
           const past = iv.scheduled_at ? new Date(iv.scheduled_at) < nowDate : false;
+          const offered = !iv.scheduled_at && (iv.slot_options?.length ?? 0) > 0;
           const mine = iv.interviewers.some((p) => p.id === currentUserId);
           const myCard = iv.scorecards.find((c) => c.author_id === currentUserId);
           return (
@@ -156,16 +160,43 @@ export function InterviewsPanel({
                 <div className="min-w-0">
                   <p className="flex items-center gap-2 text-sm font-medium text-stone-900">
                     {iv.title}
-                    {past ? (
+                    {offered ? (
+                      <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[0.6875rem] font-medium text-amber-800">Waiting for a pick</span>
+                    ) : past ? (
                       <span className="rounded-full bg-stone-100 px-1.5 py-0.5 text-[0.6875rem] font-medium text-stone-500">Done</span>
                     ) : (
                       <span className="rounded-full bg-brand-50 px-1.5 py-0.5 text-[0.6875rem] font-medium text-brand-700">Upcoming</span>
                     )}
                   </p>
                   <p className="mt-0.5 text-xs text-stone-500">
-                    {iv.scheduled_at ? <LocalTime iso={iv.scheduled_at} /> : "Time not set"} · {iv.duration_minutes} min
+                    {iv.scheduled_at ? (
+                      <LocalTime iso={iv.scheduled_at} />
+                    ) : offered ? (
+                      `${iv.slot_options!.length} ${iv.slot_options!.length === 1 ? "time" : "times"} offered`
+                    ) : (
+                      "Time not set"
+                    )}{" "}
+                    · {iv.duration_minutes} min
                   </p>
-                  {!past && <CandidateResponse response={iv.candidate_response ?? null} note={iv.candidate_note ?? null} />}
+                  {offered && (
+                    <ul className="mt-1.5 flex flex-wrap gap-1">
+                      {iv.slot_options!.map((s) => (
+                        <li
+                          key={s}
+                          className={cx(
+                            "rounded-md px-1.5 py-0.5 text-[0.6875rem] ring-1",
+                            new Date(s) < nowDate ? "text-stone-400 line-through ring-stone-200" : "text-stone-700 ring-stone-200",
+                          )}
+                        >
+                          <LocalTime iso={s} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {offered && iv.candidate_response === "reschedule_requested" && (
+                    <CandidateResponse response="reschedule_requested" note={iv.candidate_note ?? null} />
+                  )}
+                  {!past && !offered && <CandidateResponse response={iv.candidate_response ?? null} note={iv.candidate_note ?? null} />}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {iv.meeting_url && !past && (
@@ -254,9 +285,9 @@ export function InterviewsPanel({
             applicationId={applicationId}
             team={team}
             defaultDuration={defaultDuration}
-            onDone={(title) => {
+            onDone={(title, offered) => {
               setScheduling(false);
-              toast.show({ message: `Scheduled ${title}` });
+              toast.show({ message: offered ? `Sent the times for ${title} to ${candidateName}` : `Scheduled ${title}` });
             }}
           />
         </Dialog>
@@ -332,22 +363,36 @@ function Stars({ value }: { value: number }) {
 // Schedule
 // ---------------------------------------------------------------------------
 
-const scheduleForm = z.object({
-  title: z.string().trim().min(1, "Name the interview").max(120, "Use 120 characters or fewer"),
-  when: z
-    .string()
-    .min(1, "Pick a date and time")
-    .refine((v) => !Number.isNaN(new Date(v).getTime()), "Pick a date and time"),
-  durationMinutes: z.string(),
-  interviewerIds: z.array(z.string()).min(1, "Choose at least one interviewer"),
-  meetingUrl: z.string().trim().max(500, "Use 500 characters or fewer"),
-  notifyCandidate: z.boolean(),
-});
+const validWhen = (v: string) => v.length > 0 && !Number.isNaN(new Date(v).getTime());
+
+const scheduleForm = z
+  .object({
+    title: z.string().trim().min(1, "Name the interview").max(120, "Use 120 characters or fewer"),
+    /** Set one time, or offer several for the candidate to pick from. */
+    mode: z.enum(["time", "offer"]),
+    when: z.string(),
+    slots: z.array(z.object({ value: z.string() })),
+    durationMinutes: z.string(),
+    interviewerIds: z.array(z.string()).min(1, "Choose at least one interviewer"),
+    meetingUrl: z.string().trim().max(500, "Use 500 characters or fewer"),
+    notifyCandidate: z.boolean(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.mode === "time") {
+      if (!validWhen(v.when)) ctx.addIssue({ code: "custom", path: ["when"], message: "Pick a date and time" });
+      return;
+    }
+    v.slots.forEach((s, i) => {
+      if (!validWhen(s.value)) ctx.addIssue({ code: "custom", path: ["slots", i, "value"], message: "Pick a date and time" });
+    });
+    const times = v.slots.map((s) => new Date(s.value).getTime());
+    if (new Set(times).size !== times.length) ctx.addIssue({ code: "custom", path: ["slots"], message: "Each time can only be offered once" });
+  });
 type ScheduleValues = z.infer<typeof scheduleForm>;
 
-/** "2026-12-15T15:00" for a datetime-local input, rounded up to the next half hour, tomorrow. */
-function defaultWhen() {
-  const d = new Date(Date.now() + 86_400_000);
+/** "2026-12-15T15:00" for a datetime-local input, rounded up to the next half hour, `days` from now. */
+function defaultWhen(days = 1) {
+  const d = new Date(Date.now() + days * 86_400_000);
   d.setMinutes(d.getMinutes() < 30 ? 30 : 60, 0, 0);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -371,7 +416,7 @@ export function ScheduleForm({
 }: {
   applicationId: string;
   team: TeamOption[];
-  onDone: (title: string) => void;
+  onDone: (title: string, offered: boolean) => void;
   defaultDuration?: number;
 }) {
   const [formError, setFormError] = useState<string | null>(null);
@@ -383,12 +428,42 @@ export function ScheduleForm({
     formState: { errors, isSubmitting },
   } = useForm<ScheduleValues>({
     resolver: zodResolver(scheduleForm),
-    defaultValues: { title: "Interview", when: defaultWhen(), durationMinutes: String(defaultDuration), interviewerIds: [], meetingUrl: "", notifyCandidate: true },
+    defaultValues: {
+      title: "Interview",
+      mode: "time",
+      when: defaultWhen(),
+      slots: [{ value: defaultWhen(1) }, { value: defaultWhen(2) }, { value: defaultWhen(3) }],
+      durationMinutes: String(defaultDuration),
+      interviewerIds: [],
+      meetingUrl: "",
+      notifyCandidate: true,
+    },
   });
-  const chosen = useWatch({ control, name: "interviewerIds" });
+  const [chosen, mode] = useWatch({ control, name: ["interviewerIds", "mode"] });
+  const slots = useFieldArray({ control, name: "slots" });
 
   const onSubmit = handleSubmit(async (v) => {
     setFormError(null);
+    if (v.mode === "offer") {
+      const res = await offerInterviewSlots({
+        applicationId,
+        title: v.title,
+        slots: v.slots.map((s) => new Date(s.value).toISOString()),
+        durationMinutes: Number(v.durationMinutes),
+        interviewerIds: v.interviewerIds,
+        meetingUrl: v.meetingUrl,
+        timeZone: browserTimeZone(),
+      });
+      if (res.fieldErrors) {
+        Object.entries(res.fieldErrors).forEach(([k, message], i) =>
+          setError(k === "slots" ? "slots" : (k as keyof ScheduleValues), { type: "server", message }, { shouldFocus: i === 0 }),
+        );
+        return;
+      }
+      if (res.error) setFormError(res.error);
+      else onDone(v.title.trim(), true);
+      return;
+    }
     const res = await scheduleInterview({
       applicationId,
       title: v.title,
@@ -408,7 +483,7 @@ export function ScheduleForm({
       return;
     }
     if (res.error) setFormError(res.error);
-    else onDone(v.title.trim());
+    else onDone(v.title.trim(), false);
   });
 
   const field = "mt-1.5 block w-full rounded-lg border bg-white px-3 py-2 text-sm text-stone-900 shadow-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100";
@@ -429,20 +504,89 @@ export function ScheduleForm({
         />
         <FieldError message={errors.title?.message} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
-        <div>
-          <label htmlFor="iv-when" className="text-sm font-medium text-stone-800">
-            Date and time <span className="font-normal text-stone-500">(your time zone)</span>
-          </label>
-          <input
-            id="iv-when"
-            type="datetime-local"
-            className={cx(field, errors.when ? "border-rose-400" : "border-stone-300")}
-            aria-invalid={errors.when ? true : undefined}
-            {...register("when")}
-          />
-          <FieldError message={errors.when?.message} />
+      <fieldset>
+        <legend className="sr-only">How to set the time</legend>
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-stone-100 p-1 text-sm">
+          {(
+            [
+              ["time", "Set a time"],
+              ["offer", "Let the candidate choose"],
+            ] as const
+          ).map(([value, label]) => (
+            <label
+              key={value}
+              className={cx(
+                "cursor-pointer rounded-md px-3 py-1.5 text-center font-medium transition has-focus-visible:ring-2 has-focus-visible:ring-brand-300",
+                mode === value ? "bg-white text-stone-950 shadow-xs" : "text-stone-600 hover:text-stone-900",
+              )}
+            >
+              <input type="radio" value={value} className="sr-only" {...register("mode")} />
+              {label}
+            </label>
+          ))}
         </div>
+      </fieldset>
+      <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
+        {mode === "time" ? (
+          <div>
+            <label htmlFor="iv-when" className="text-sm font-medium text-stone-800">
+              Date and time <span className="font-normal text-stone-500">(your time zone)</span>
+            </label>
+            <input
+              id="iv-when"
+              type="datetime-local"
+              className={cx(field, errors.when ? "border-rose-400" : "border-stone-300")}
+              aria-invalid={errors.when ? true : undefined}
+              {...register("when")}
+            />
+            <FieldError message={errors.when?.message} />
+          </div>
+        ) : (
+          <fieldset>
+            <legend className="text-sm font-medium text-stone-800">
+              Times to offer <span className="font-normal text-stone-500">(your time zone)</span>
+            </legend>
+            <ul className="mt-1.5 space-y-2">
+              {slots.fields.map((f, i) => (
+                <li key={f.id} className="flex items-start gap-2">
+                  <div className="flex-1">
+                    <input
+                      type="datetime-local"
+                      aria-label={`Time ${i + 1}`}
+                      className={cx(field, "mt-0", errors.slots?.[i]?.value ? "border-rose-400" : "border-stone-300")}
+                      aria-invalid={errors.slots?.[i]?.value ? true : undefined}
+                      {...register(`slots.${i}.value`)}
+                    />
+                    <FieldError message={errors.slots?.[i]?.value?.message} />
+                  </div>
+                  {slots.fields.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label={`Remove time ${i + 1}`}
+                      onClick={() => slots.remove(i)}
+                      className={cx(buttonClass.ghost, "h-[2.375rem] text-stone-400 hover:text-rose-600")}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <FieldError message={errors.slots?.message ?? errors.slots?.root?.message} />
+            {slots.fields.length < MAX_SLOTS && (
+              <button
+                type="button"
+                className={cx(buttonClass.ghost, "mt-1 -ml-2.5 text-brand-700")}
+                onClick={() => slots.append({ value: defaultWhen(slots.fields.length + 1) })}
+              >
+                + Add a time
+              </button>
+            )}
+            <p className="mt-1 text-xs text-stone-500">
+              The candidate picks one in their portal. Times stop showing once they&apos;re within an hour, or if someone on the panel gets booked then.
+            </p>
+          </fieldset>
+        )}
         <div>
           <label htmlFor="iv-duration" className="text-sm font-medium text-stone-800">
             Length
@@ -495,16 +639,22 @@ export function ScheduleForm({
         />
         <FieldError message={errors.meetingUrl?.message} />
       </div>
-      <label className="flex items-start gap-2.5 text-sm text-stone-700">
-        <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" {...register("notifyCandidate")} />
-        <span>
-          Email the candidate a calendar invite
-          <span className="block text-xs text-stone-500">Interviewers always get one.</span>
-        </span>
-      </label>
+      {mode === "time" ? (
+        <label className="flex items-start gap-2.5 text-sm text-stone-700">
+          <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" {...register("notifyCandidate")} />
+          <span>
+            Email the candidate a calendar invite
+            <span className="block text-xs text-stone-500">Interviewers always get one.</span>
+          </span>
+        </label>
+      ) : (
+        <p className="text-xs text-stone-500">
+          We&apos;ll email the candidate the times. Everyone gets a calendar invite once they pick one.
+        </p>
+      )}
       <div className="flex justify-end gap-2 pt-1">
         <button type="submit" disabled={isSubmitting} className={buttonClass.primary}>
-          {isSubmitting ? "Scheduling…" : "Schedule interview"}
+          {isSubmitting ? (mode === "offer" ? "Sending…" : "Scheduling…") : mode === "offer" ? "Send times to candidate" : "Schedule interview"}
         </button>
       </div>
     </form>

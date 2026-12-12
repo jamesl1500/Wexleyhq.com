@@ -48,7 +48,13 @@ export function describeEvent(type: string, payload: Payload): string {
     }
     case "interview.scheduled": {
       const title = str(p.title);
+      if (p.picked_by === "candidate") return `Candidate picked a time for ${title ?? "the interview"}`;
       return title ? `Scheduled ${title}` : "Scheduled an interview";
+    }
+    case "interview.slots_offered": {
+      const title = str(p.title) ?? "an interview";
+      const n = typeof p.count === "number" ? p.count : null;
+      return `Offered ${n ? `${n} ${n === 1 ? "time" : "times"}` : "times"} for ${title}`;
     }
     case "interview.cancelled": {
       const title = str(p.title);
