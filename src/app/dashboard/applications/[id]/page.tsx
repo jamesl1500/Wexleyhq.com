@@ -4,6 +4,7 @@ import { Suspense, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
 import { AiBadge, Card, PageHeader, Skeleton, StageBadge, buttonClass } from "@/components/dashboard/ui";
 import { LocalTime } from "@/components/dashboard/motion";
+import { TypedConfirm } from "@/components/dashboard/typed-confirm";
 import { cx } from "@/components/marketing/ui";
 import { parsedResumeSchema } from "@/lib/resume/schema";
 import { requireRole } from "@/lib/dashboard/context";
@@ -14,6 +15,7 @@ import { canMoveCandidates, isAdmin, isStaff } from "@/lib/dashboard/permissions
 import { getApplication, getOrgPlan, getOrgSettings, getTeamOptions } from "@/lib/dashboard/queries";
 import { planIncludes } from "@/lib/billing/plans";
 import { safeExternalUrl } from "@/lib/dashboard/schemas";
+import { deleteCandidate } from "../../actions/deletion";
 import { CandidateNav, CopyButton } from "./candidate-nav";
 import { InterviewsPanel } from "./interviews";
 import { Notes } from "./notes";
@@ -39,6 +41,7 @@ const EVENT_DOT: Record<string, string> = {
   "interview.response": "bg-amber-400",
   "application.withdrawn": "bg-stone-500",
   "application.updated": "bg-sky-300",
+  "candidate.deletion_requested": "bg-rose-400",
 };
 
 const LINK_LABELS: Record<string, string> = { linkedin: "LinkedIn", github: "GitHub", portfolio: "Portfolio" };
@@ -67,6 +70,7 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
   const parsed = resume?.parsed ? parsedResumeSchema.partial().safeParse(resume.parsed) : null;
   const profile = parsed?.success ? parsed.data : null;
   const now = new Date();
+  const upcoming = app.interviews.some((i) => i.scheduled_at && new Date(i.scheduled_at) > now);
 
   return (
     <>
@@ -120,6 +124,25 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
             {app.candidates?.full_name ?? "The candidate"} withdrew on <LocalTime iso={app.withdrawn_at} />.
           </span>
           {app.withdrawn_reason && <span className="mt-1 block whitespace-pre-line">“{app.withdrawn_reason}”</span>}
+        </div>
+      )}
+
+      {candidate?.deletion_requested_at && (
+        <div role="status" className="-mt-2 mb-6 rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-900 ring-1 ring-rose-200">
+          <span className="font-medium">
+            {candidate.full_name} asked you to delete their data on <LocalTime iso={candidate.deletion_requested_at} />.
+          </span>
+          <span className="mt-1 block">
+            Check which hiring records you have to keep by law, then{" "}
+            {isAdmin(org.role) ? (
+              <a href="#delete-candidate" className="font-medium underline underline-offset-2">
+                delete them below
+              </a>
+            ) : (
+              "ask an admin to delete them"
+            )}
+            .
+          </span>
         </div>
       )}
 
@@ -337,6 +360,37 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
                   </li>
                 ))}
               </ul>
+            </Card>
+          )}
+
+          {isAdmin(org.role) && candidate && (
+            <Card className="p-5">
+              <h2 id="delete-candidate" className="scroll-mt-24 text-sm font-semibold text-stone-950">
+                Delete candidate
+              </h2>
+              <p className="mt-1 text-sm text-stone-600">
+                Erase this person from {org.orgName}, including every job they applied to here.
+              </p>
+              <TypedConfirm
+                className="mt-4"
+                label="Delete candidate"
+                pendingLabel="Deleting…"
+                title={`Delete ${candidate.full_name}?`}
+                description="This can't be undone."
+                phrase={candidate.full_name}
+                action={deleteCandidate.bind(null, candidate.id)}
+              >
+                <p>
+                  This deletes their details, resume, answers, notes, interviews, scorecards and history
+                  {app.otherApplications.length > 0 && ` for all ${app.otherApplications.length + 1} of their applications`}. They
+                  aren&apos;t told, and they drop out of your reports.
+                </p>
+                {upcoming && (
+                  <p className="font-medium text-stone-900">
+                    They have an upcoming interview. Cancel it first if you want everyone to get a cancellation email.
+                  </p>
+                )}
+              </TypedConfirm>
             </Card>
           )}
         </div>

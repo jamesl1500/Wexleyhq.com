@@ -9,7 +9,7 @@ import { editApplicationRequest } from "@/lib/apply/contracts";
 import { appOrigin } from "@/lib/auth/create-invites";
 import { authErrorMessage } from "@/lib/auth/errors";
 import { emailSchema, toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
-import { notifyApplicationWithdrawn, notifyInterviewResponse, notifySlotPicked } from "@/lib/email/notify";
+import { notifyApplicationWithdrawn, notifyDeletionRequested, notifyInterviewResponse, notifySlotPicked } from "@/lib/email/notify";
 import { canEdit } from "@/lib/portal/model";
 import { portalApplicationPath, portalNext } from "@/lib/portal/paths";
 import { getPortalApplication } from "@/lib/portal/queries";
@@ -119,6 +119,19 @@ export async function withdrawApplication(input: unknown): Promise<PortalResult>
   if (error) return { error: portalError(error, "We couldn't withdraw your application. Please try again.") };
 
   after(() => notifyApplicationWithdrawn(applicationId));
+  refresh();
+  return {};
+}
+
+/** Ask the company behind an application to delete everything it holds on the candidate. */
+export async function requestDataDeletion(applicationId: string): Promise<PortalResult> {
+  if (!z.uuid().safeParse(applicationId).success) return { error: "We couldn't find that application." };
+
+  const supabase = await createClient();
+  const { data: isNew, error } = await supabase.rpc("portal_request_deletion", { p_application: applicationId });
+  if (error) return { error: portalError(error, "We couldn't send your request. Please try again.") };
+
+  if (isNew) after(() => notifyDeletionRequested(applicationId));
   refresh();
   return {};
 }

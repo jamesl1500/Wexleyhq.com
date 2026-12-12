@@ -24,7 +24,8 @@ import { cancelInterview, offerInterviewSlots, scheduleInterview, submitScorecar
 
 export type ScorecardView = {
   id: string;
-  author_id: string;
+  /** Null once they've deleted their account. */
+  author_id: string | null;
   authorName: string;
   ratings: unknown;
   recommendation: string | null;

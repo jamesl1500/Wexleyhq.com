@@ -3,6 +3,7 @@ import { cacheLife } from "next/cache";
 import { features } from "@/lib/marketing/content/features";
 import { guides } from "@/lib/marketing/content/guides";
 import { solutions } from "@/lib/marketing/content/solutions";
+import { legal, legalLinks } from "@/lib/marketing/legal";
 import { absoluteUrl } from "@/lib/marketing/site";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -56,6 +57,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     page("/security", 0.6),
     page("/responsible-ai", 0.7),
     page("/about", 0.5),
+    ...(legal.published ? legalLinks.map((link) => page(link.href, 0.2, "yearly")) : []),
     page("/guides", 0.7, "weekly"),
     ...guides.map((g) => ({ ...page(`/guides/${g.slug}`, 0.7), lastModified: g.updated })),
     ...(await careersEntries()),
