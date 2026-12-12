@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: PageProps<"/jobs/[org]/[job]"
     title,
     description,
     alternates: { canonical: `/jobs/${org.slug}/${job.slug}` },
-    openGraph: { type: "website", title, description, url: `/jobs/${org.slug}/${job.slug}`, images: ["/opengraph-image"] },
+    openGraph: { type: "website", title, description, url: `/jobs/${org.slug}/${job.slug}`, images: [org.branding.coverUrl ?? "/opengraph-image"] },
   };
 }
 

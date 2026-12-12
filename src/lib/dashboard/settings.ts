@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { HIRING_ROLES } from "@/lib/auth/onboarding";
+import { MAX_MESSAGE, readRejectionMessage } from "./rejection";
 import { INTERVIEW_DURATIONS, safeExternalUrl } from "./schemas";
 
 /**
@@ -39,21 +40,73 @@ export const workspaceSettingsSchema = z.object({
   defaultInterviewMinutes: z.coerce
     .number()
     .refine((n) => (INTERVIEW_DURATIONS as readonly number[]).includes(n), "Choose a length from the list"),
+  /** Empty means the default message. */
+  rejectionMessage: z.string().trim().max(MAX_MESSAGE, "Use 2,000 characters or fewer").optional().default(""),
 });
 export type WorkspaceSettingsInput = z.input<typeof workspaceSettingsSchema>;
 
-export type Branding = { accent: Accent; intro: string; website: string | null };
-export type WorkspaceSettings = { showSalary: boolean; defaultInterviewMinutes: number };
+export type Branding = {
+  accent: Accent;
+  intro: string;
+  website: string | null;
+  /** Storage paths in the public org-branding bucket, and their public URLs. */
+  logoPath: string | null;
+  coverPath: string | null;
+  logoUrl: string | null;
+  coverUrl: string | null;
+};
+
+// ---------------------------------------------------------------------------
+// Logo and cover photo
+// ---------------------------------------------------------------------------
+
+export const BRANDING_BUCKET = "org-branding";
+export type BrandingImageKind = "logo" | "cover";
+export const BRANDING_IMAGE_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" } as const;
+export type BrandingImageType = keyof typeof BRANDING_IMAGE_TYPES;
+export const BRANDING_IMAGE_LIMITS: Record<BrandingImageKind, { maxBytes: number; label: string; hint: string }> = {
+  logo: { maxBytes: 2 * 1024 * 1024, label: "Logo", hint: "PNG, JPG or WebP, up to 2 MB. A square logo on a transparent or white background looks best." },
+  cover: { maxBytes: 5 * 1024 * 1024, label: "Cover photo", hint: "PNG, JPG or WebP, up to 5 MB. Wide images work best: at least 1600 × 500." },
+};
+
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const IMAGE_PATH = new RegExp(`^(${UUID})/(logo|cover)-${UUID}\\.(png|jpg|webp)$`);
+
+/**
+ * A stored image path, if it's one the app could have written for this kind
+ * (and this workspace, when given). branding is admin-writable jsonb, so
+ * anything else is ignored.
+ */
+export function readImagePath(raw: unknown, kind: BrandingImageKind, orgId?: string): string | null {
+  if (typeof raw !== "string") return null;
+  const m = IMAGE_PATH.exec(raw);
+  if (!m || m[2] !== kind || (orgId && m[1] !== orgId.toLowerCase())) return null;
+  return raw;
+}
+
+/** The public URL of an image in the branding bucket. */
+export function brandingImageUrl(path: string | null): string | null {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!path || !base) return null;
+  return `${base.replace(/\/$/, "")}/storage/v1/object/public/${BRANDING_BUCKET}/${path}`;
+}
+export type WorkspaceSettings = { showSalary: boolean; defaultInterviewMinutes: number; rejectionMessage: string };
 
 const obj = (raw: unknown): Record<string, unknown> =>
   raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 
-export function readBranding(raw: unknown): Branding {
+export function readBranding(raw: unknown, orgId?: string): Branding {
   const b = obj(raw);
+  const logoPath = readImagePath(b.logo_path, "logo", orgId);
+  const coverPath = readImagePath(b.cover_path, "cover", orgId);
   return {
     accent: ACCENTS.some((a) => a.value === b.accent) ? (b.accent as Accent) : "indigo",
     intro: typeof b.intro === "string" ? b.intro.slice(0, 600) : "",
     website: safeExternalUrl(b.website),
+    logoPath,
+    coverPath,
+    logoUrl: brandingImageUrl(logoPath),
+    coverUrl: brandingImageUrl(coverPath),
   };
 }
 
@@ -63,6 +116,7 @@ export function readWorkspaceSettings(raw: unknown): WorkspaceSettings {
   return {
     showSalary: s.show_salary !== false,
     defaultInterviewMinutes: (INTERVIEW_DURATIONS as readonly number[]).includes(minutes) ? minutes : 45,
+    rejectionMessage: readRejectionMessage(s.rejection_message),
   };
 }
 

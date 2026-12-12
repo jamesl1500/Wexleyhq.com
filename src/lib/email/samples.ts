@@ -1,6 +1,8 @@
+import { DEFAULT_REJECTION_MESSAGE } from "@/lib/dashboard/rejection";
 import { site } from "@/lib/marketing/site";
 import {
   applicationReceived,
+  applicationRejected,
   applicationWithdrawn,
   interviewCancelled,
   interviewResponse,
@@ -37,6 +39,18 @@ export const EMAIL_SAMPLES: Record<string, { label: string; render: () => Render
         accent: "#4f46e5",
         careersUrl: `${site.url}/jobs/northwind`,
         portalUrl: `${site.url}/candidate`,
+      }),
+  },
+  application_rejected: {
+    label: "Candidate: not moving forward",
+    render: () =>
+      applicationRejected({
+        candidateName: "Ada Lovelace",
+        orgName: "Northwind Labs",
+        jobTitle: "Senior Backend Engineer",
+        accent: "#4f46e5",
+        message: DEFAULT_REJECTION_MESSAGE,
+        careersUrl: `${site.url}/jobs/northwind`,
       }),
   },
   interview_scheduled_candidate: {

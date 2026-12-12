@@ -56,6 +56,14 @@ describe("describeEvent", () => {
     expect(describeEvent("stage_changed", { to: "Hired", to_kind: "hired" })).toBe("Marked as hired");
     expect(describeEvent("stage_changed", { to: "Rejected", to_kind: "rejected", reason: "Timing" })).toBe("Rejected: Timing");
     expect(describeEvent("stage_changed", { to: "Rejected", to_kind: "rejected" })).toBe("Rejected");
+    expect(
+      describeEvent("stage_changed", { to: "Rejected", to_kind: "rejected", category: "experience", reason: "Junior", email_at: "2026-12-11T12:00:00Z" }),
+    ).toBe("Rejected: Not enough relevant experience. Junior · email scheduled");
+  });
+
+  it("describes self-scheduling", () => {
+    expect(describeEvent("interview.slots_offered", { title: "Intro call", count: 3 })).toBe("Offered 3 times for Intro call");
+    expect(describeEvent("interview.scheduled", { title: "Intro call", picked_by: "candidate" })).toBe("Candidate picked a time for Intro call");
   });
 
   it("describes a candidate's edits", () => {

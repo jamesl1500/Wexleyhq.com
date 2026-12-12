@@ -41,6 +41,8 @@ export const portalSummary = z.object({
   }),
   org,
   next_interview: nextInterview,
+  /** Interviews waiting for the candidate to pick one of the offered times. */
+  times_to_pick: z.number().optional().default(0),
 });
 export type PortalSummary = z.infer<typeof portalSummary>;
 
@@ -56,6 +58,18 @@ export const portalInterview = z.object({
   candidate_responded_at: nullableText,
 });
 export type PortalInterview = z.infer<typeof portalInterview>;
+
+/** An interview the team offered several times for. Only times still open are listed. */
+export const portalSlotOffer = z.object({
+  id: z.string(),
+  title: z.string(),
+  duration_minutes: z.number(),
+  panel: z.array(z.string()).default([]),
+  slots: z.array(z.string()).default([]),
+  candidate_response: z.enum(["confirmed", "reschedule_requested"]).nullable().optional().transform((v) => v ?? null),
+  candidate_note: nullableText,
+});
+export type PortalSlotOffer = z.infer<typeof portalSlotOffer>;
 
 export const portalDetail = z.object({
   id: z.string(),
@@ -83,6 +97,7 @@ export const portalDetail = z.object({
     resume_file_name: nullableText,
   }),
   interviews: z.array(portalInterview),
+  slot_offers: z.array(portalSlotOffer).optional().default([]),
   events: z.array(
     z.object({
       type: z.string(),
