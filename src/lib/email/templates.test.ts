@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { esc, safeColor, safeHref } from "./html";
 import { buildIcs } from "./ics";
 import { EMAIL_SAMPLES } from "./samples";
-import { applicationReceived, applicationRejected, formatWhen, interviewScheduled, teamInvite } from "./templates";
+import { applicationReceived, applicationRejected, formatWhen, interviewScheduled, interviewSlotsOffered, teamInvite } from "./templates";
 
 describe("email templates", () => {
   it.each(Object.entries(EMAIL_SAMPLES))("%s renders a complete email", (_name, sample) => {
@@ -65,6 +65,28 @@ describe("email templates", () => {
     const without = interviewScheduled({ ...base, meetingUrl: null });
     expect(without.html).not.toContain("Join the meeting");
     expect(without.text).toContain("Where: Details to follow");
+  });
+});
+
+describe("interviewSlotsOffered", () => {
+  it("lists each time in the scheduler's zone and links to the portal", () => {
+    const email = interviewSlotsOffered({
+      candidateName: "Ada Lovelace",
+      orgName: "Acme",
+      jobTitle: "Engineer",
+      interviewTitle: "Intro call",
+      slots: [new Date("2026-12-15T19:00:00Z"), new Date("2026-12-16T15:30:00Z")],
+      durationMinutes: 30,
+      timeZone: "America/New_York",
+      interviewerNames: ["Grace", "Alan"],
+      portalUrl: "https://wexleyhq.com/candidate/applications/a1",
+    });
+    expect(email.subject).toBe("Pick a time: Intro call with Acme");
+    expect(email.text).toContain("Hi Ada,");
+    expect(email.text).toContain("- Tuesday, December 15, 2026 at 2:00 PM EST");
+    expect(email.text).toContain("- Wednesday, December 16, 2026 at 10:30 AM EST");
+    expect(email.text).toContain("with Grace and Alan");
+    expect(email.html).toContain('href="https://wexleyhq.com/candidate/applications/a1"');
   });
 });
 

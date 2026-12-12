@@ -2,14 +2,15 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { inputClass } from "@/components/auth/form";
 import { AutoSubmitSelect } from "@/components/dashboard/auto-submit";
-import { Avatar, Card, EmptyState, PageHeader, Skeleton, StageBadge, buttonClass, selectClass } from "@/components/dashboard/ui";
+import { EmptyState, PageHeader, Skeleton, buttonClass, selectClass } from "@/components/dashboard/ui";
 import { cx } from "@/components/marketing/ui";
 import { requireRole } from "@/lib/dashboard/context";
-import { formatDate } from "@/lib/dashboard/format";
-import { CANDIDATE_STAGE_FILTERS, listCandidates, listJobOptions } from "@/lib/dashboard/queries";
+import { isAdmin } from "@/lib/dashboard/permissions";
+import { CANDIDATE_STAGE_FILTERS, getOrgSettings, listCandidates, listJobOptions, listSavedViews } from "@/lib/dashboard/queries";
 import type { StageKind } from "@/lib/dashboard/schemas";
 import { z } from "zod";
-import type { CSSProperties } from "react";
+import { CandidateList, type CandidateRow } from "./candidate-list";
+import { SavedViews } from "./saved-views";
 
 const STAGE_LABELS: Record<StageKind, string> = {
   applied: "Applied",
@@ -34,17 +35,32 @@ export default function CandidatesPage({ searchParams }: PageProps<"/dashboard/c
 }
 
 async function Candidates({ searchParams }: { searchParams: PageProps<"/dashboard/candidates">["searchParams"] }) {
-  const { org } = await requireRole("staff", "/dashboard/candidates");
+  const { org, user } = await requireRole("staff", "/dashboard/candidates");
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q : "";
   const page = Math.min(1000, Math.max(1, Number.parseInt(typeof params.page === "string" ? params.page : "1", 10) || 1));
   const stage = CANDIDATE_STAGE_FILTERS.find((k) => k === params.stage) ?? null;
   const jobId = typeof params.job === "string" && z.uuid().safeParse(params.job).success ? params.job : null;
-  const [{ term, candidates, hasNext }, jobs] = await Promise.all([
+  const [{ term, candidates, hasNext }, jobs, views, settings] = await Promise.all([
     listCandidates(org.orgId, q, page, { stage, jobId }),
     listJobOptions(org.orgId),
+    listSavedViews(org.orgId, user.id),
+    getOrgSettings(org.orgId),
   ]);
-  const now = new Date();
+  const rows: CandidateRow[] = candidates.map((c) => ({
+    id: c.id,
+    full_name: c.full_name,
+    email: c.email,
+    location: c.location,
+    created_at: c.created_at,
+    applications: c.applications.map((a) => ({
+      id: a.id,
+      stageId: a.stage_id,
+      jobTitle: a.jobs?.title ?? null,
+      stageName: a.pipeline_stages?.name ?? null,
+      stageKind: a.pipeline_stages?.kind ?? null,
+    })),
+  }));
   const filtered = Boolean(term || stage || jobId);
 
   const href = (overrides: { page?: number; stage?: StageKind | null }) => {
@@ -61,6 +77,11 @@ async function Candidates({ searchParams }: { searchParams: PageProps<"/dashboar
 
   return (
     <>
+      <SavedViews
+        views={views}
+        current={{ q: term || undefined, stage: stage ?? undefined, job: jobId ?? undefined }}
+        canDeleteShared={isAdmin(org.role)}
+      />
       <form role="search" action="/dashboard/candidates" className="mb-3 flex flex-wrap gap-2">
         {stage && <input type="hidden" name="stage" value={stage} />}
         <label htmlFor="q" className="sr-only">
@@ -131,43 +152,13 @@ async function Candidates({ searchParams }: { searchParams: PageProps<"/dashboar
           <EmptyState title="No candidates yet" body="Candidates appear here as soon as they apply to one of your jobs." />
         )
       ) : (
-        <Card className="divide-y divide-stone-100">
-          {candidates.map((c, i) => {
-            const latest = c.applications[0];
-            return (
-              <div
-                key={c.id}
-                className="flex animate-fade-up flex-col gap-2 px-4 py-3 transition hover:bg-stone-50/70 sm:flex-row sm:items-center sm:gap-4 sm:px-5"
-                style={{ animationDelay: `${Math.min(i, 15) * 25}ms` } as CSSProperties}
-              >
-                <Avatar name={c.full_name} className="hidden sm:inline-flex" />
-                <div className="min-w-0 flex-1">
-                  {latest ? (
-                    <Link href={`/dashboard/applications/${latest.id}`} className="text-sm font-medium text-stone-900 hover:text-brand-700">
-                      {c.full_name}
-                    </Link>
-                  ) : (
-                    <span className="text-sm font-medium text-stone-900">{c.full_name}</span>
-                  )}
-                  <p className="truncate text-sm text-stone-500">
-                    {c.email}
-                    {c.location ? ` · ${c.location}` : ""}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                  {c.applications.slice(0, 3).map((a) => (
-                    <Link key={a.id} href={`/dashboard/applications/${a.id}`} className="flex items-center gap-1.5 text-xs text-stone-600 hover:text-stone-900">
-                      <span className="max-w-40 truncate">{a.jobs?.title}</span>
-                      {a.pipeline_stages && <StageBadge name={a.pipeline_stages.name} kind={a.pipeline_stages.kind} />}
-                    </Link>
-                  ))}
-                  {c.applications.length > 3 && <span className="text-xs text-stone-500">+{c.applications.length - 3} more</span>}
-                </div>
-                <span className="hidden w-16 text-right text-xs text-stone-500 sm:block">{formatDate(c.created_at, now)}</span>
-              </div>
-            );
-          })}
-        </Card>
+        <CandidateList
+          key={`${term}|${stage}|${jobId}|${page}`}
+          rows={rows}
+          now={new Date().toISOString()}
+          canAct
+          rejectPreview={settings ? { message: settings.settings.rejectionMessage, company: settings.name } : null}
+        />
       )}
 
       {(page > 1 || hasNext) && (

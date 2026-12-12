@@ -44,7 +44,7 @@ export function BrandingImages({
           {cover && <img src={cover} alt="" className="size-full object-cover" />}
         </div>
         <div className="flex items-end gap-3 bg-white px-4 pb-3">
-          <span className="-mt-7 flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-stone-200">
+          <span className="relative z-10 -mt-7 flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-stone-200">
             {logo ? (
               // eslint-disable-next-line @next/next/no-img-element -- a live preview of a fresh upload
               <img src={logo} alt="" className="size-full object-contain p-1" />

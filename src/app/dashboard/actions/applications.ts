@@ -5,7 +5,7 @@ import { z } from "zod";
 import { toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
 import { actionContext } from "@/lib/dashboard/context";
 import { DEFAULT_TIMING, rejectSchema, rejectionSendAt, type RejectionTiming } from "@/lib/dashboard/rejection";
-import { moveSchema, noteSchema } from "@/lib/dashboard/schemas";
+import { CANDIDATE_STAGE_KINDS, moveSchema, noteSchema } from "@/lib/dashboard/schemas";
 import { notifyApplicationsRejected } from "@/lib/email/notify";
 import { createClient } from "@/lib/supabase/server";
 
@@ -79,6 +79,42 @@ export async function rejectApplications(input: unknown): Promise<RejectResult> 
   if (rejected.length) await notifyApplicationsRejected(rejected);
   refresh();
   return { rejected: rejected.length };
+}
+
+const bulkMoveSchema = z
+  .object({
+    applicationIds: z.array(z.uuid()).min(1, "Choose at least one candidate").max(200, "Move at most 200 at a time"),
+    /** An exact stage (one job's board) or a stage kind (across jobs). */
+    stageId: z.uuid().optional(),
+    kind: z.enum(CANDIDATE_STAGE_KINDS).exclude(["rejected"]).optional(),
+  })
+  .refine((v) => Boolean(v.stageId) !== Boolean(v.kind), "Choose a stage");
+
+export type BulkMoveResult = ApplicationActionResult & { moved?: string[] };
+
+/** Move several candidates at once. Rejecting goes through rejectApplications, which asks why. */
+export async function moveApplications(input: unknown): Promise<BulkMoveResult> {
+  const ctx = await actionContext("staff");
+  if ("error" in ctx) return ctx;
+
+  const parsed = bulkMoveSchema.safeParse(input);
+  if (!parsed.success) return { error: "Choose candidates and a stage to move them to." };
+  const { applicationIds, stageId, kind } = parsed.data;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("bulk_move_applications", {
+    p_applications: [...new Set(applicationIds)],
+    p_stage: stageId ?? null,
+    p_kind: kind ?? null,
+  });
+  if (error) {
+    if (error.code === "22023") return { error: "Use Reject to reject candidates, so you can say why." };
+    if (error.code === "42501") return { error: "You don't have permission to do that." };
+    console.error("bulk_move_applications failed", error);
+    return { error: "We couldn't move those candidates. Please try again." };
+  }
+  refresh();
+  return { moved: (data ?? []) as string[] };
 }
 
 export async function addNote(input: unknown): Promise<ApplicationActionResult> {

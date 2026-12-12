@@ -478,3 +478,63 @@ export function applicationRejected(d: ApplicationRejectedData): RenderedEmail {
     text: plain([greeting, "", ...paragraphs.flatMap((p) => [p, ""]), `The ${d.orgName} hiring team`, "", `Other open roles: ${d.careersUrl}`]),
   };
 }
+
+export type SlotsOfferedData = {
+  candidateName: string;
+  orgName: string;
+  jobTitle: string;
+  interviewTitle: string;
+  slots: Date[];
+  durationMinutes: number;
+  /** The scheduler's zone. The portal shows each time in the candidate's own zone. */
+  timeZone: string;
+  interviewerNames: string[];
+  accent?: string;
+  logoUrl?: string | null;
+  /** The application in the candidate portal, where they pick. */
+  portalUrl: string;
+};
+
+/** Ask the candidate to pick one of the offered times in the portal. */
+export function interviewSlotsOffered(d: SlotsOfferedData): RenderedEmail {
+  const name = firstName(d.candidateName);
+  const times = d.slots.map((s) => formatWhen(s, d.timeZone));
+  return {
+    subject: subject(`Pick a time: ${d.interviewTitle} with ${d.orgName}`),
+    html: layout({
+      preheader: `Choose a time for ${d.interviewTitle}.`,
+      brand: d.orgName,
+      logoUrl: d.logoUrl,
+      accent: d.accent,
+      footer: `You're getting this because you applied for ${d.jobTitle} at ${d.orgName}.`,
+      body: [
+        heading("Choose your interview time"),
+        para(esc(name ? `Hi ${name},` : "Hi,")),
+        para(
+          `${esc(d.orgName)} would like to set up <strong>${esc(d.interviewTitle)}</strong> (${esc(duration(d.durationMinutes))}) for the ${esc(d.jobTitle)} role${
+            d.interviewerNames.length ? ` with ${esc(list(d.interviewerNames))}` : ""
+          }. Pick the time that suits you best:`,
+        ),
+        details(times.map((t, i) => [i === 0 ? "Times" : "", esc(t)] as [string, string])),
+        button("Choose a time", d.portalUrl, d.accent),
+        para(
+          "Times can fill up, so the sooner the better. If none of them work, you can ask for others from the same page.",
+          { muted: true, small: true },
+        ),
+      ].join(""),
+    }),
+    text: plain([
+      name ? `Hi ${name},` : "Hi,",
+      "",
+      `${d.orgName} would like to set up ${d.interviewTitle} (${duration(d.durationMinutes)}) for the ${d.jobTitle} role${
+        d.interviewerNames.length ? ` with ${list(d.interviewerNames)}` : ""
+      }. Pick the time that suits you best:`,
+      "",
+      ...times.map((t) => `- ${t}`),
+      "",
+      `Choose a time: ${d.portalUrl}`,
+      "",
+      "If none of them work, you can ask for others from the same page.",
+    ]),
+  };
+}

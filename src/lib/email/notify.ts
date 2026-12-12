@@ -15,6 +15,7 @@ import {
   interviewCancelled,
   interviewResponse,
   interviewScheduled,
+  interviewSlotsOffered,
   newApplication,
   teamInvite,
   type InterviewEmailData,
@@ -380,6 +381,68 @@ export function notifyInterviewCancelled(iv: InterviewSnapshot, opts: { timeZone
         replyTo: canceller?.email ?? null,
       }),
     );
+  });
+}
+
+/** Email the candidate the offered times, with a link to pick one in the portal. */
+export function notifySlotsOffered(interviewId: string, opts: { timeZone: string; schedulerId: string }): Promise<void> {
+  return safely("slots offered", async () => {
+    const admin = createAdminClient();
+    const { data: iv } = await admin
+      .from("interviews")
+      .select("id, org_id, application_id, title, duration_minutes, interviewer_ids, slot_options, scheduled_at")
+      .eq("id", interviewId)
+      .maybeSingle();
+    if (!iv || iv.scheduled_at || !iv.slot_options.length) return;
+    const { data: app } = await admin.from("applications").select("candidate_id, job_id").eq("id", iv.application_id).maybeSingle();
+    if (!app) return;
+    const [{ data: candidate }, { data: job }, org, panel, [scheduler]] = await Promise.all([
+      admin.from("candidates").select("full_name, email").eq("id", app.candidate_id).maybeSingle(),
+      admin.from("jobs").select("title").eq("id", app.job_id).maybeSingle(),
+      loadOrg(iv.org_id),
+      people(iv.interviewer_ids),
+      people([opts.schedulerId]),
+    ]);
+    if (!candidate || !job || !org) return;
+    await queueEmails([
+      {
+        orgId: org.id,
+        template: "interview_slots_offered",
+        to: candidate.email,
+        fromName: via(org.name),
+        replyTo: scheduler?.email ?? null,
+        email: interviewSlotsOffered({
+          candidateName: candidate.full_name,
+          orgName: org.name,
+          jobTitle: job.title,
+          interviewTitle: iv.title,
+          slots: iv.slot_options.map((s) => new Date(s)),
+          durationMinutes: iv.duration_minutes,
+          timeZone: opts.timeZone,
+          interviewerNames: panel.map((p) => p.name ?? p.email.split("@")[0]),
+          accent: org.accent,
+          logoUrl: org.logoUrl,
+          portalUrl: `${site.url}${portalApplicationPath(iv.application_id)}`,
+        }),
+        idempotencyKey: `interview.slots:${iv.id}`,
+      },
+    ]);
+  });
+}
+
+/**
+ * The candidate picked a time: calendar invites to the panel and the
+ * candidate, and a note to whoever offered the times.
+ */
+export function notifySlotPicked(interviewId: string): Promise<void> {
+  return safely("slot picked", async () => {
+    const iv = await loadInterview(interviewId);
+    if (!iv) return;
+    const [scheduler] = iv.createdBy ? await people([iv.createdBy]) : [];
+    await queueEmails(
+      interviewEmails(iv, "scheduled", { timeZone: iv.timeZone ?? "UTC", includeCandidate: true, replyTo: scheduler?.email ?? null }),
+    );
+    await notifyInterviewResponse(interviewId);
   });
 }
 

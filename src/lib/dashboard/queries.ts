@@ -5,6 +5,7 @@ import { readFormSchema } from "@/lib/jobs/form-schema";
 import { createClient } from "@/lib/supabase/server";
 import { searchTerm, type StageKind } from "./schemas";
 import { readBranding, readWorkspaceSettings } from "./settings";
+import { readViewFilters } from "./views";
 
 /**
  * Dashboard reads. Every query runs as the signed-in user (RLS applies), filters
@@ -219,7 +220,7 @@ export async function getApplication(orgId: string, applicationId: string) {
     supabase
       .from("interviews")
       .select(
-        "id, title, scheduled_at, duration_minutes, meeting_url, interviewer_ids, candidate_response, candidate_note, candidate_responded_at, scorecards(id, author_id, ratings, recommendation, notes, submitted_at)",
+        "id, title, scheduled_at, duration_minutes, meeting_url, interviewer_ids, candidate_response, candidate_note, candidate_responded_at, slot_options, scorecards(id, author_id, ratings, recommendation, notes, submitted_at)",
       )
       .eq("org_id", orgId)
       .eq("application_id", app.id)
@@ -315,7 +316,7 @@ export async function listCandidates(
   // Inner joins so the stage / job filters select candidates (every candidate has an application).
   let query = supabase
     .from("candidates")
-    .select("id, full_name, email, location, created_at, applications!inner(id, created_at, job_id, jobs(title), pipeline_stages!inner(name, kind))")
+    .select("id, full_name, email, location, created_at, applications!inner(id, created_at, job_id, stage_id, jobs(title), pipeline_stages!inner(name, kind))")
     .eq("org_id", orgId)
     .order("created_at", { ascending: false })
     // One extra row tells us whether there's a next page without a COUNT(*).
@@ -333,6 +334,30 @@ export async function listCandidates(
     })),
     hasNext: rows.length > CANDIDATES_PAGE_SIZE,
   };
+}
+
+/** Your saved views and the ones teammates shared, yours first. */
+export async function listSavedViews(orgId: string, userId: string) {
+  const supabase = await createClient();
+  const rows = check(
+    await supabase
+      .from("saved_views")
+      .select("id, user_id, name, filters, shared, created_at")
+      .eq("org_id", orgId)
+      .order("created_at", { ascending: true })
+      .limit(100),
+  ) ?? [];
+  const others = await namesFor(rows.filter((r) => r.user_id !== userId).map((r) => r.user_id));
+  return rows
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      shared: r.shared,
+      mine: r.user_id === userId,
+      ownerName: r.user_id === userId ? null : (others.get(r.user_id) ?? "Former teammate"),
+      filters: readViewFilters(r.filters),
+    }))
+    .sort((a, b) => Number(b.mine) - Number(a.mine));
 }
 
 /** Job titles for filter menus. */

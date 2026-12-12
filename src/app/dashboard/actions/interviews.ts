@@ -6,8 +6,8 @@ import { z } from "zod";
 import { toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
 import { planFeatureMessage } from "@/lib/billing/plans";
 import { actionContext } from "@/lib/dashboard/context";
-import { interviewSchema, scorecardSchema, timeZoneSchema } from "@/lib/dashboard/schemas";
-import { loadInterview, notifyInterviewCancelled, notifyInterviewScheduled } from "@/lib/email/notify";
+import { interviewSchema, scorecardSchema, slotOfferSchema, timeZoneSchema } from "@/lib/dashboard/schemas";
+import { loadInterview, notifyInterviewCancelled, notifyInterviewScheduled, notifySlotsOffered } from "@/lib/email/notify";
 import { createClient } from "@/lib/supabase/server";
 
 export type InterviewActionResult = { error?: string; fieldErrors?: FieldErrors; id?: string };
@@ -42,6 +42,44 @@ export async function scheduleInterview(input: unknown): Promise<InterviewAction
     after(() =>
       notifyInterviewScheduled(interviewId, { timeZone: v.timeZone, notifyCandidate: v.notifyCandidate, schedulerId: ctx.user.id }),
     );
+  }
+  refresh();
+  return { id: data ?? undefined };
+}
+
+/**
+ * Offer the candidate a few times instead of setting one. They pick in the
+ * portal; the panel's calendar invites go out once they do.
+ */
+export async function offerInterviewSlots(input: unknown): Promise<InterviewActionResult> {
+  const ctx = await actionContext("staff");
+  if ("error" in ctx) return ctx;
+
+  const parsed = slotOfferSchema.safeParse(input);
+  if (!parsed.success) return { fieldErrors: toFieldErrors(parsed.error) };
+  const v = parsed.data;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("offer_interview_slots", {
+    p_application: v.applicationId,
+    p_title: v.title,
+    p_slots: v.slots.map((s) => new Date(s).toISOString()),
+    p_duration: v.durationMinutes,
+    p_interviewers: v.interviewerIds,
+    p_meeting_url: v.meetingUrl,
+    p_time_zone: v.timeZone,
+  });
+  if (error) {
+    if (error.code === "P0002") return { error: "That candidate no longer exists. Refresh and try again." };
+    if (error.code === "23514") return { fieldErrors: { interviewerIds: "Everyone on the panel must be on your team" } };
+    if (error.code === "22023") return { fieldErrors: { slots: error.message } };
+    if (error.code === "42501") return { error: "You don't have permission to do that." };
+    console.error("offer_interview_slots failed", error);
+    return { error: "We couldn't send those times. Please try again." };
+  }
+  if (data) {
+    const interviewId = data;
+    after(() => notifySlotsOffered(interviewId, { timeZone: v.timeZone, schedulerId: ctx.user.id }));
   }
   refresh();
   return { id: data ?? undefined };

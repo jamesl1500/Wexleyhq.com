@@ -10,7 +10,7 @@ vi.mock("@/lib/supabase/server", () => mocks.supabase());
 const notifyApplicationsRejected = vi.fn();
 vi.mock("@/lib/email/notify", () => ({ notifyApplicationsRejected: (...a: unknown[]) => notifyApplicationsRejected(...a) }));
 
-const { addNote, deleteNote, moveApplication, rejectApplications } = await import("./applications");
+const { addNote, deleteNote, moveApplication, moveApplications, rejectApplications } = await import("./applications");
 const APP_2 = "0b6f1a2c-3d4e-4f50-8a61-7b8c9d0e1f2a";
 const DAY = 86_400_000;
 const NOTE = "72d2f1b5-8394-45c6-9012-7d8e9fa0b1c2";
@@ -80,6 +80,27 @@ describe("moveApplication", () => {
     state.rpc.mockResolvedValue({ error: { code, message: "x" } });
     expect((await moveApplication({ applicationId: APP, stageId: STAGE })).error).toMatch(message);
     expect(state.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("moveApplications", () => {
+  it("moves by stage kind across jobs and reports who moved", async () => {
+    state.rpc.mockResolvedValue({ data: [APP], error: null });
+    expect(await moveApplications({ applicationIds: [APP, APP_2], kind: "interview" })).toEqual({ moved: [APP] });
+    expect(state.rpc).toHaveBeenCalledWith("bulk_move_applications", { p_applications: [APP, APP_2], p_stage: null, p_kind: "interview" });
+  });
+
+  it("moves to an exact stage", async () => {
+    state.rpc.mockResolvedValue({ data: [APP], error: null });
+    await moveApplications({ applicationIds: [APP], stageId: STAGE });
+    expect(state.rpc).toHaveBeenCalledWith("bulk_move_applications", { p_applications: [APP], p_stage: STAGE, p_kind: null });
+  });
+
+  it("won't reject in bulk without a reason, or take both targets", async () => {
+    expect((await moveApplications({ applicationIds: [APP], kind: "rejected" })).error).toBeTruthy();
+    expect((await moveApplications({ applicationIds: [APP], kind: "screen", stageId: STAGE })).error).toBeTruthy();
+    expect((await moveApplications({ applicationIds: [], kind: "screen" })).error).toBeTruthy();
+    expect(state.rpc).not.toHaveBeenCalled();
   });
 });
 

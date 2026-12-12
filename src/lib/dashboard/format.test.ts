@@ -61,6 +61,11 @@ describe("describeEvent", () => {
     ).toBe("Rejected: Not enough relevant experience. Junior · email scheduled");
   });
 
+  it("describes self-scheduling", () => {
+    expect(describeEvent("interview.slots_offered", { title: "Intro call", count: 3 })).toBe("Offered 3 times for Intro call");
+    expect(describeEvent("interview.scheduled", { title: "Intro call", picked_by: "candidate" })).toBe("Candidate picked a time for Intro call");
+  });
+
   it("describes a candidate's edits", () => {
     expect(describeEvent("application.updated", { fields: ["phone", "linkedin_url"], answers: ["why", "visa"] })).toBe(
       "Candidate updated their application: phone, LinkedIn and 2 answers",

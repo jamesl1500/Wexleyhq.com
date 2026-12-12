@@ -9,13 +9,13 @@ import { editApplicationRequest } from "@/lib/apply/contracts";
 import { appOrigin } from "@/lib/auth/create-invites";
 import { authErrorMessage } from "@/lib/auth/errors";
 import { emailSchema, toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
-import { notifyApplicationWithdrawn, notifyInterviewResponse } from "@/lib/email/notify";
+import { notifyApplicationWithdrawn, notifyInterviewResponse, notifySlotPicked } from "@/lib/email/notify";
 import { canEdit } from "@/lib/portal/model";
 import { portalApplicationPath, portalNext } from "@/lib/portal/paths";
 import { getPortalApplication } from "@/lib/portal/queries";
 import { createClient } from "@/lib/supabase/server";
 
-export type PortalResult = { error?: string; fieldErrors?: FieldErrors; sentTo?: string };
+export type PortalResult = { error?: string; fieldErrors?: FieldErrors; sentTo?: string; slotTaken?: boolean };
 
 /** fieldErrors are keyed by standard field name; answerErrors by question id. */
 export type EditResult = { error?: string; fieldErrors?: FieldErrors; answerErrors?: Record<string, string> };
@@ -73,6 +73,33 @@ export async function respondToInterview(input: unknown): Promise<PortalResult> 
   if (error) return { error: portalError(error, "We couldn't send your response. Please try again.") };
 
   after(() => notifyInterviewResponse(interviewId));
+  refresh();
+  return {};
+}
+
+const pickSchema = z.object({ interviewId: z.uuid(), slot: z.iso.datetime({ offset: true }) });
+
+/** Take one of the offered interview times. */
+export async function pickInterviewSlot(input: unknown): Promise<PortalResult> {
+  const parsed = pickSchema.safeParse(input);
+  if (!parsed.success) return { error: "Choose one of the times." };
+  const { interviewId, slot } = parsed.data;
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("portal_pick_slot", { p_interview: interviewId, p_slot: new Date(slot).toISOString() });
+  if (error) {
+    if (error.code === "55000" && error.hint === "slot_taken") {
+      refresh();
+      return { error: "Sorry, that time was just taken. Please choose another.", slotTaken: true };
+    }
+    if (error.code === "55000" && error.hint === "already_scheduled") {
+      refresh();
+      return { error: "A time is already set for this interview." };
+    }
+    return { error: portalError(error, "We couldn't book that time. Please try again.") };
+  }
+
+  after(() => notifySlotPicked(interviewId));
   refresh();
   return {};
 }
@@ -164,7 +191,7 @@ export async function signOutCandidate() {
   redirect("/candidate/sign-in");
 }
 
-function portalError(error: { code?: string; message: string }, fallback: string): string {
+function portalError(error: { code?: string; message: string; hint?: string }, fallback: string): string {
   switch (error.code) {
     case "42501":
       return "Your session has ended. Sign in again to continue.";
@@ -172,6 +199,7 @@ function portalError(error: { code?: string; message: string }, fallback: string
       return "We couldn't find that. It may have been removed by the hiring team.";
     case "55000":
       if (/withdrawn/i.test(error.message)) return "You've withdrawn this application.";
+      if (/offered times/i.test(error.message)) return "Choose one of the offered times, or ask for others.";
       if (/started/i.test(error.message)) return "This interview has already started, so it can't be changed here. Reply to the interview email instead.";
       return "This application is already closed.";
     default:

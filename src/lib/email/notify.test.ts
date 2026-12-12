@@ -15,7 +15,7 @@ vi.mock("./outbox", () => ({
   },
 }));
 
-const { notifyApplicationSubmitted, notifyApplicationWithdrawn, notifyApplicationsRejected, notifyInterviewCancelled, notifyInterviewResponse, sendInviteEmails } =
+const { notifyApplicationSubmitted, notifyApplicationWithdrawn, notifyApplicationsRejected, notifySlotsOffered, notifyInterviewCancelled, notifyInterviewResponse, sendInviteEmails } =
   await import("./notify");
 
 function setDb(tables: Parameters<typeof createQueryMock>[0]) {
@@ -239,6 +239,45 @@ describe("notifyApplicationsRejected", () => {
   it("does nothing for an empty list", async () => {
     setDb({});
     await notifyApplicationsRejected([]);
+    expect(h.queued).toHaveLength(0);
+  });
+});
+
+describe("notifySlotsOffered", () => {
+  it("emails the candidate the offered times, replying to whoever offered them", async () => {
+    setDb({
+      interviews: {
+        data: {
+          id: "iv1",
+          org_id: "org1",
+          application_id: "app1",
+          title: "Intro call",
+          duration_minutes: 30,
+          interviewer_ids: ["creator"],
+          slot_options: ["2026-12-15T19:00:00Z", "2026-12-16T19:00:00Z"],
+          scheduled_at: null,
+        },
+      },
+      applications: { data: { candidate_id: "cand1", job_id: "job1" } },
+      candidates: { data: { full_name: "Ada Lovelace", email: "ada@example.com" } },
+      jobs: { data: { title: "Engineer" } },
+      organizations: { data: org },
+      profiles: { data: [{ id: "creator", full_name: "Sam Rivera" }] },
+    });
+    await notifySlotsOffered("iv1", { timeZone: "America/New_York", schedulerId: "creator" });
+    expect(h.queued).toHaveLength(1);
+    const [email] = h.queued;
+    expect(email.template).toBe("interview_slots_offered");
+    expect(email.to).toBe("ada@example.com");
+    expect(email.replyTo).toBe("creator@acme.co");
+    expect(email.idempotencyKey).toBe("interview.slots:iv1");
+    expect(email.email.text).toContain("December 15, 2026 at 2:00 PM EST");
+    expect(email.email.text).toContain("/candidate/applications/app1");
+  });
+
+  it("sends nothing once a time is set", async () => {
+    setDb({ interviews: { data: { id: "iv1", slot_options: ["2026-12-15T19:00:00Z"], scheduled_at: "2026-12-15T19:00:00Z" } } });
+    await notifySlotsOffered("iv1", { timeZone: "UTC", schedulerId: "creator" });
     expect(h.queued).toHaveLength(0);
   });
 });
