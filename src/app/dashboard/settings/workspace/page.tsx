@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { TypedConfirm } from "@/components/dashboard/typed-confirm";
 import { Card, Skeleton } from "@/components/dashboard/ui";
 import { appOrigin } from "@/lib/auth/create-invites";
 import { requireRole } from "@/lib/dashboard/context";
 import { getOrgSettings } from "@/lib/dashboard/queries";
+import { deleteWorkspace } from "../../actions/deletion";
 import { BrandingImages } from "./branding-images";
 import { WorkspaceForm } from "./workspace-form";
 
@@ -55,6 +57,31 @@ async function Workspace() {
         </Link>
         <p className="mt-3 text-xs text-stone-500">To change this address, contact support so existing links can be redirected.</p>
       </Card>
+      {org.role === "owner" && (
+        <Card className="max-w-2xl animate-fade-up p-6 [animation-delay:180ms]">
+          <h2 id="delete" className="scroll-mt-24 text-sm font-semibold text-stone-950">
+            Delete workspace
+          </h2>
+          <p className="mt-1 text-sm text-stone-600">Permanently erase {org.orgName} and everything in it, for the whole team.</p>
+          <TypedConfirm
+            className="mt-4"
+            label="Delete workspace"
+            pendingLabel="Deleting…"
+            title={`Delete ${org.orgName}?`}
+            description="This can't be undone."
+            phrase={org.orgName}
+            action={deleteWorkspace.bind(null, org.orgId)}
+          >
+            <ul className="list-disc space-y-1.5 pl-5">
+              <li>Every job, candidate, resume, note, interview and scorecard is deleted, and your careers page goes offline.</li>
+              <li>Teammates lose access right away. Nobody is emailed, including candidates with upcoming interviews.</li>
+              <li>A paid plan is cancelled now, and unused time isn&apos;t refunded automatically.</li>
+              <li>Your own account stays, so you can start a new workspace or delete your account too.</li>
+            </ul>
+            <p>Save what you need first: select candidates on the Candidates page to export their details, and download resumes from each one. Notes and scorecards can&apos;t be exported.</p>
+          </TypedConfirm>
+        </Card>
+      )}
     </div>
   );
 }

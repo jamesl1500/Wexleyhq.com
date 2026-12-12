@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { Logo } from "@/components/marketing/logo";
 import { getCurrentUser } from "@/lib/auth/session";
+import { legal } from "@/lib/marketing/legal";
 import { signOutCandidate } from "../actions";
 
 export const metadata: Metadata = {
@@ -29,7 +30,18 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">{children}</main>
       <footer className="mx-auto w-full max-w-3xl px-6 pb-10 text-xs leading-5 text-stone-500">
         Wexley hosts applications for the companies you apply to. Each company sees only the applications you sent
-        them. Questions about a role? Reply to any email from that company.
+        them. Questions about a role? Reply to any email from that company.{" "}
+        <Link href="/account/delete" className="underline underline-offset-2 hover:text-stone-900">
+          Delete your account
+        </Link>
+        {legal.published && (
+          <>
+            {" · "}
+            <Link href="/privacy" className="underline underline-offset-2 hover:text-stone-900">
+              Privacy
+            </Link>
+          </>
+        )}
       </footer>
     </div>
   );

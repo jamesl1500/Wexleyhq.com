@@ -18,6 +18,14 @@ export const getPortalApplications = cache(async (): Promise<PortalSummary[]> =>
   return parsed.data;
 });
 
+/** When the candidate asked this application's company to delete their data, if they have. */
+export async function getDeletionRequestedAt(applicationId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_deletion_requested_at", { p_application: applicationId });
+  if (error) throw new Error(`portal_deletion_requested_at failed: ${error.message}`);
+  return data;
+}
+
 export const getPortalApplication = cache(async (applicationId: string): Promise<PortalDetail | null> => {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("portal_application", { p_application: applicationId });

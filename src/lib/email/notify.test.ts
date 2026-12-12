@@ -15,7 +15,7 @@ vi.mock("./outbox", () => ({
   },
 }));
 
-const { notifyApplicationSubmitted, notifyApplicationWithdrawn, notifyApplicationsRejected, notifySlotsOffered, notifyInterviewCancelled, notifyInterviewResponse, sendInviteEmails } =
+const { notifyApplicationSubmitted, notifyApplicationWithdrawn, notifyApplicationsRejected, notifyDeletionRequested, notifySlotsOffered, notifyInterviewCancelled, notifyInterviewResponse, sendInviteEmails } =
   await import("./notify");
 
 function setDb(tables: Parameters<typeof createQueryMock>[0]) {
@@ -208,6 +208,32 @@ describe("notifyApplicationWithdrawn", () => {
   it("does nothing unless the application is actually withdrawn", async () => {
     setDb({ applications: { data: { ...application, withdrawn_at: null, withdrawn_reason: null } } });
     await notifyApplicationWithdrawn("app1");
+    expect(h.queued).toEqual([]);
+  });
+});
+
+describe("notifyDeletionRequested", () => {
+  const tables = (requestedAt: string | null) => ({
+    applications: { data: application },
+    candidates: { data: { full_name: "Ada Lovelace", deletion_requested_at: requestedAt } },
+    organizations: { data: org },
+    org_members: { data: [{ user_id: "creator", role: "recruiter" }, { user_id: "owner", role: "owner" }, { user_id: "admin", role: "admin" }] },
+    profiles: { data: [] },
+  });
+
+  it("tells only the people who can delete", async () => {
+    setDb(tables("2026-12-12T00:00:00Z"));
+    await notifyDeletionRequested("app1");
+    expect(h.queued.map((e) => [e.to, e.idempotencyKey])).toEqual([
+      ["owner@acme.co", "candidate.deletion_requested:app1:owner"],
+      ["admin@acme.co", "candidate.deletion_requested:app1:admin"],
+    ]);
+    expect(h.queued[0].email.subject).toBe("Ada Lovelace asked you to delete their data");
+  });
+
+  it("does nothing without a request", async () => {
+    setDb(tables(null));
+    await notifyDeletionRequested("app1");
     expect(h.queued).toEqual([]);
   });
 });

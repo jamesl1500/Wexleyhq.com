@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/marketing/logo";
 import { AiBadge, ApplicationMock } from "@/components/marketing/mockups";
+import { legal } from "@/lib/marketing/legal";
 
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
@@ -11,7 +12,20 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         </Link>
         <main className="mx-auto flex w-full max-w-[25rem] flex-1 flex-col justify-center py-12">{children}</main>
         <p className="text-center text-xs text-stone-500">
-          By continuing you agree to Wexley&apos;s terms and privacy policy. Need help?{" "}
+          {legal.published && (
+            <>
+              By continuing you agree to Wexley&apos;s{" "}
+              <Link href="/terms" className="underline underline-offset-2 hover:text-stone-950">
+                terms
+              </Link>
+              . Our{" "}
+              <Link href="/privacy" className="underline underline-offset-2 hover:text-stone-950">
+                privacy policy
+              </Link>{" "}
+              explains how we use your data.{" "}
+            </>
+          )}
+          Need help?{" "}
           <a href="mailto:hello@wexleyhq.com" className="font-medium text-stone-700 hover:text-stone-950">
             hello@wexleyhq.com
           </a>

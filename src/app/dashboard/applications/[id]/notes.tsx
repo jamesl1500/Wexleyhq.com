@@ -15,7 +15,7 @@ const formSchema = z.object({
   body: z.string().trim().min(1, "Write a note first").max(5000, "Use 5,000 characters or fewer"),
 });
 
-export type NoteView = { id: string; author_id: string; authorName: string; body: string; created_at: string };
+export type NoteView = { id: string; author_id: string | null; authorName: string; body: string; created_at: string };
 
 export function Notes({
   applicationId,

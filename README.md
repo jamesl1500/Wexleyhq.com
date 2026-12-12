@@ -60,9 +60,11 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
 | `/dashboard/applications/[id]` | Candidate: contact, resume summary and download, answers, stage moves, notes, activity |
 | `/dashboard/candidates` | Search everyone who has applied |
 | `/dashboard/team` | Members, roles, invitations |
-| `/dashboard/settings` | Your profile, keyboard shortcuts, leave a workspace (every member) |
-| `/dashboard/settings/workspace` | Name, website, careers intro, accent colour, salary visibility, default interview length (admins) |
+| `/dashboard/settings` | Your profile, keyboard shortcuts, leave a workspace, delete your account (every member) |
+| `/dashboard/settings/workspace` | Name, website, careers intro, accent colour, salary visibility, default interview length (admins); delete the workspace (owner) |
 | `/dashboard/settings/billing` | Plan, usage against limits, upgrade through Stripe Checkout, billing portal (admins) |
+| `/account/delete` | Delete your own account, for staff and candidates |
+| `/privacy`, `/terms` | Drafts until approved; see *Privacy policy and terms* |
 | `/api/stripe/webhook` | Stripe webhook; keeps `billing_accounts` and `organizations.plan` in sync |
 
 ## Auth & onboarding
@@ -75,7 +77,7 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
   - Authentication → URL Configuration: set Site URL to `https://wexleyhq.com`, and add `http://localhost:3000/auth/confirm**` and `https://wexleyhq.com/auth/confirm**` to Redirect URLs (the `**` allows the `?next=` query string).
   - Optional, recommended: point the Confirm signup, Magic link and Reset password email templates at `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email` (use `type=recovery` for reset). The app always sets the redirect to `…/auth/confirm?next=…`, so this keeps the destination and lets links open on a different device than the one that requested them.
   - Configure custom SMTP before launch. The built-in sender is heavily rate-limited.
-- **Invitation emails** aren't sent yet. The team step shows copyable invite links (`TODO` in `src/app/onboarding/actions.ts`).
+- **Invitations** are emailed when you invite someone, and the team step also shows links to copy.
 
 ## Staff dashboard
 
@@ -129,7 +131,7 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
 - **Setup:**
   1. Create a Stripe [sandbox](https://docs.stripe.com/sandboxes) for development (separate from live).
   2. Create an **Essentials** product and a **Growth** product, each with a monthly and a yearly recurring price. Put the four Price IDs in `STRIPE_PRICE_ESSENTIALS_MONTHLY`, `STRIPE_PRICE_ESSENTIALS_YEARLY`, `STRIPE_PRICE_GROWTH_MONTHLY` and `STRIPE_PRICE_GROWTH_YEARLY`. A plan without both prices shows as unavailable.
-  3. Create a **restricted key** (`rk_…`) with write access to Customers, Checkout Sessions and Customer portal, and read access to Subscriptions, Prices and Charges. Set it as `STRIPE_SECRET_KEY`.
+  3. Create a **restricted key** (`rk_…`) with write access to Customers, Checkout Sessions, Customer portal and Subscriptions, and read access to Prices and Charges. Without write access to Subscriptions, owners with a paid plan can't delete their workspace. Set it as `STRIPE_SECRET_KEY`.
   4. Add a webhook endpoint at `https://<your-domain>/api/stripe/webhook` and subscribe it to these events:
      - `checkout.session.completed`, `checkout.session.async_payment_succeeded`;
      - `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`;
@@ -162,6 +164,7 @@ Candidates follow their applications at `/candidate`.
   - confirm an upcoming interview, or ask for another time with a note;
   - download an interview as a calendar file;
   - withdraw an application that's still in progress;
+  - ask the company to delete their data (see *Deleting data*);
   - edit an application that's still in progress (`/candidate/applications/[id]/edit`): name, phone, location, links and answers to the job's questions. The email can't change, because it's how the portal finds them, and a new resume still goes by email. Answers are checked with the apply form's rules. `portal_update_application` re-checks the basics (only the job's questions, http(s) links, required answers), keeps answers to questions the job has since removed, and clears the "from your resume" marker on anything rewritten. Contact details live on the per-company candidate record, so they change for every application to that company.
 - **Staff see:** responses on the interview list, a withdrawn banner and board badge, timeline entries (including "Candidate updated their application: phone and 2 answers"), and an email to whoever scheduled the interview (or posted the job) for responses and withdrawals. Edits send no email. Each edit's event keeps the previous values for audit; the candidate's own history shows only that an edit happened. A trigger stops staff from writing the candidate-owned columns.
 - **Emails link in:** the application confirmation links to the portal, and the candidate's interview invite links to the application to confirm.
@@ -191,6 +194,7 @@ Two kinds of email, sent two ways:
   | Team invitation | Invitee | An admin invites someone |
   | Interview response | Whoever scheduled it (or owners and admins) | A candidate confirms or asks for another time |
   | Application withdrawn | Job creator (or owners and admins) | A candidate withdraws |
+  | Data deletion request | Owners and admins | A candidate asks for their data to be deleted |
   | Pick an interview time | Candidate | Staff offer times to choose from (invites go out once they pick) |
   | Not moving forward | Candidate | They're rejected with an email; held until the chosen time and cancelled if they're moved back first |
 
@@ -212,7 +216,7 @@ npm run test:watch  # Vitest, watch mode
 
 - **Unit tests** (`src/**/*.test.ts`, Node): redirect safety, error mapping, slugs, every zod schema, the auth and onboarding Server Functions, the invite actions, the `/auth/confirm` route and the proxy. Supabase, `next/navigation` and `next/headers` are mocked (`test/mocks.ts`), so no network or real project is touched.
 - **Component tests** (`*.test.tsx`, jsdom): the sign-up, workspace and team forms with react-hook-form, including server field errors mapped onto fields. Also the pipeline board (drag and drop, undo, filtering, the reject dialog, bulk reject and bulk move), the candidates list (bulk move, reject and CSV export) and saved views, the portal time picker, the interview scheduler and scorecard forms, and the command palette.
-- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`, `demographics.sql`, `abuse_and_plans.sql`, `rejections.sql`, `self_scheduling.sql`, `saved_views_bulk_move.sql`): run against a real project. They cover:
+- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`, `demographics.sql`, `abuse_and_plans.sql`, `rejections.sql`, `self_scheduling.sql`, `saved_views_bulk_move.sql`, `data_deletion.sql`): run against a real project. They cover:
   - onboarding RPCs and tenant isolation;
   - interviewer visibility and `move_application`;
   - the team directory and summaries;
@@ -226,14 +230,37 @@ npm run test:watch  # Vitest, watch mode
   - rate limits, abandoned-resume cleanup and plan features (`abuse_and_plans.sql`);
   - rejections: recorded reasons, timing limits, the portal hiding a pending rejection, undo cancelling the email, and bulk rejects staying inside the workspace (`rejections.sql`);
   - self-scheduling: offers, open times only, busy panels, double picks, strangers, and asking for other times (`self_scheduling.sql`);
+  - deleting candidates, accounts and workspaces: who may, what goes, what stays, and which files are queued (`data_deletion.sql`);
   - saved views: who sees, saves and deletes them, and the limit; bulk moves by stage and by kind, skipping other workspaces and refusing Rejected (`saved_views_bulk_move.sql`). Each script runs in one block that always ends by raising, so it rolls back. Success reads `ERROR: ALL PASSED (n checks)`. Run it in the SQL editor or via the Supabase MCP.
 
 ## Abuse protection
 
 - **Rate limits:** `/api/apply/upload-url`, `/api/apply/parse`, `/api/apply/submit` and `/api/leads` are limited per IP (limits in `src/lib/security/rate-limit.ts`, for example 10 uploads per 10 minutes and 40 per day). Counts live in Postgres (`private.rate_limit_hits`, via `rate_limit_hit()`), so there's no extra service. The IP is never stored, only an HMAC of it. Over the limit gets a 429 with `Retry-After`. If the database can't be reached, requests go through rather than lose an application.
 - **Bot check:** starting an upload (each one can lead to a paid Claude read), submitting an application and requesting a demo need a Cloudflare Turnstile token in the `x-turnstile-token` header. The widget (`src/components/security/turnstile.tsx`) is invisible unless Cloudflare needs a click, and fetches a fresh single-use token for each request. Without `TURNSTILE_SECRET_KEY` the check is skipped and a warning is logged, so local development needs no keys. **Set both keys in production.**
-- **Abandoned uploads:** resumes uploaded more than 24 hours ago that never became part of an application are deleted, file and row, by `GET /api/cron/cleanup`. It runs daily (`cleanup` in `vercel.json`) with the same `CRON_SECRET`, and also clears finished rate-limit windows. Resume ids only live in the open tab, never in the saved draft, so nothing else can still reach them. A submission after that gets "upload it again".
+- **Abandoned uploads:** resumes uploaded more than 24 hours ago that never became part of an application are deleted, file and row, by `GET /api/cron/cleanup`. It runs daily (`cleanup` in `vercel.json`) with the same `CRON_SECRET`, and also removes files still queued from other deletes and clears finished rate-limit windows. Resume ids only live in the open tab, never in the saved draft, so nothing else can still reach them. A submission after that gets "upload it again".
+
+## Deleting data
+
+Everything here is permanent and asks you to type a name first.
+
+| What | Who | How |
+| --- | --- | --- |
+| A candidate | Owners and admins, at the bottom of the candidate's page | `delete_candidate()` removes the person from that workspace: every application, resume, answer, note, interview, scorecard, event, and email to or about them |
+| A workspace | The owner, under Settings → Workspace | `deleteWorkspace` cancels the Stripe subscription right away, then `delete_organization()` removes everything. If Stripe fails, nothing is deleted. The function is service role only, so nobody can skip the Stripe step. Stripe keeps the customer and its invoices |
+| Your account | Anyone, at `/account/delete` | `delete_account()`. Owners must delete their workspaces first. Notes, scorecards and jobs stay with the company as "Former teammate" |
+| A candidate's request | The candidate, from an application in the portal | `portal_request_deletion()` flags the candidate and emails the owners and admins. The company decides, because it may have to keep hiring records |
+
+- **Files:** triggers on `resumes` and `organizations` put each deleted row's files in `private.file_deletions`, in the same transaction. `drainFileDeletions()` removes them right after the response, and the daily cleanup job retries anything left, so a storage outage can't leave a resume behind.
+- **Not covered:** demo requests (`marketing_leads`) are deleted by hand, and Supabase backups keep deleted data until they expire.
+
+## Privacy policy and terms
+
+The text is in `src/lib/marketing/content/privacy.ts` and `terms.ts`, and the settings in `src/lib/marketing/legal.ts`. **Both are drafts and need a lawyer's approval.** Until `published` is true they return 404 in production, show a draft banner elsewhere, and nothing links to them. To publish, fill in every `[[placeholder]]` (a test fails if one is left), set `effectiveDate`, and set `published: true`. The footer, sitemap, sign-up page, apply form and candidate portal then link to them.
+
+The privacy policy describes what the code does. Change it when you change what's collected, who receives it or how long it's kept.
 
 ## Before launch
+
+- Get the privacy policy and terms approved, then publish them
 
 - Background job (Inngest) for embeddings, confirmation emails and recruiter summaries

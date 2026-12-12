@@ -3,6 +3,7 @@ import { cache } from "react";
 import { isPlanId, type PlanId } from "@/lib/billing/plans";
 import { readFormSchema } from "@/lib/jobs/form-schema";
 import { createClient } from "@/lib/supabase/server";
+import { isCandidateEvent } from "./events";
 import { searchTerm, type StageKind } from "./schemas";
 import { readBranding, readWorkspaceSettings } from "./settings";
 import { readViewFilters } from "./views";
@@ -109,7 +110,7 @@ export async function getOverview(orgId: string) {
     insights: readInsights(check(insights)),
     upcoming: upcomingRows.map((i) => ({ ...i, interviewerNames: i.interviewer_ids.map((id) => people.get(id) ?? "Teammate") })),
     stale: check(stale) ?? [],
-    activity: events.map((e) => ({ ...e, actorName: e.actor_id ? (people.get(e.actor_id) ?? "Former teammate") : null })),
+    activity: events.map((e) => ({ ...e, actorName: eventActor(e, people) })),
   };
 }
 
@@ -178,7 +179,7 @@ export async function getApplication(orgId: string, applicationId: string) {
       .from("applications")
       .select(
         `id, job_id, candidate_id, stage_id, answers, ai_prefilled_fields, source, rejected_reason, rejection_category, rejection_visible_at, rejection_email, withdrawn_at, withdrawn_reason, created_at, updated_at,
-         candidates(id, full_name, email, phone, location, links),
+         candidates(id, full_name, email, phone, location, links, deletion_requested_at),
          jobs(id, title, form_schema),
          resumes(id, file_name, mime_type, size_bytes, parsed, parse_status)`,
       )
@@ -253,15 +254,16 @@ export async function getApplication(orgId: string, applicationId: string) {
     ...eventRows.map((e) => e.actor_id),
     ...interviewRows.flatMap((i) => [...i.interviewer_ids, ...i.scorecards.map((c) => c.author_id)]),
   ]);
-  const name = (id: string) => people.get(id) ?? "Former teammate";
+  // Null: they deleted their account. Not found: they left the workspace.
+  const name = (id: string | null) => (id && people.get(id)) || "Former teammate";
 
   const { jobs: job, ...rest } = app;
   return {
     ...rest,
     job: job ? { id: job.id, title: job.title, form: readFormSchema(job.form_schema) } : null,
     stages: (check(stages) ?? []) as { id: string; name: string; kind: StageKind; position: number }[],
-    notes: noteRows.map((n) => ({ ...n, authorName: people.get(n.author_id) ?? "Former teammate" })),
-    events: eventRows.map((e) => ({ ...e, actorName: e.actor_id ? (people.get(e.actor_id) ?? "Former teammate") : null })),
+    notes: noteRows.map((n) => ({ ...n, authorName: name(n.author_id) })),
+    events: eventRows.map((e) => ({ ...e, actorName: eventActor(e, people) })),
     otherApplications: check(others) ?? [],
     interviews: interviewRows.map((i) => ({
       ...i,
@@ -271,6 +273,12 @@ export async function getApplication(orgId: string, applicationId: string) {
     previous: check(newer)?.[0] ?? null,
     next: check(older)?.[0] ?? null,
   };
+}
+
+/** Who did it: a teammate's name, or null for the candidate. */
+function eventActor(e: { type: string; payload: unknown; actor_id: string | null }, people: Map<string, string>): string | null {
+  if (!e.actor_id && isCandidateEvent(e.type, e.payload)) return null;
+  return (e.actor_id && people.get(e.actor_id)) || "Former teammate";
 }
 
 /** Display names for teammates, in one query. RLS limits profiles to people in your orgs. */

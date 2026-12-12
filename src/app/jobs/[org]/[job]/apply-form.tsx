@@ -14,6 +14,7 @@ import {
   type DemographicsConfig,
 } from "@/lib/jobs/demographics";
 import { clearDraft, loadDraft, saveDraft, type DraftValues } from "@/lib/apply/draft";
+import { legal } from "@/lib/marketing/legal";
 import { turnstileHeaders, useTurnstile } from "@/components/security/turnstile";
 import {
   MAX_RESUME_BYTES,
@@ -509,6 +510,16 @@ function ApplyFormInner({
         </button>
         <p className="mt-3 text-center text-xs text-stone-500">
           Your application goes only to the hiring team at {orgName}.
+          {legal.published && (
+            <>
+              {" "}
+              Wexley handles it for them, as our{" "}
+              <a href="/privacy" target="_blank" className="underline underline-offset-2 hover:text-stone-900">
+                privacy policy
+              </a>{" "}
+              explains.
+            </>
+          )}
         </p>
       </div>
     </form>

@@ -4,6 +4,7 @@ import {
   applicationReceived,
   applicationRejected,
   applicationWithdrawn,
+  deletionRequested,
   interviewCancelled,
   interviewResponse,
   interviewScheduled,
@@ -139,6 +140,17 @@ export const EMAIL_SAMPLES: Record<string, { label: string; render: () => Render
         orgName: "Northwind Labs",
         jobTitle: "Senior Backend Engineer",
         reason: "I accepted another offer.",
+        accent: "#4f46e5",
+        applicationUrl: `${site.url}/dashboard/applications/sample`,
+      }),
+  },
+  deletion_requested: {
+    label: "Admins: candidate asked for deletion",
+    render: () =>
+      deletionRequested({
+        recipientName: "Grace Hopper",
+        candidateName: "Ada Lovelace",
+        orgName: "Northwind Labs",
         accent: "#4f46e5",
         applicationUrl: `${site.url}/dashboard/applications/sample`,
       }),
