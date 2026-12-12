@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { OpenInDashboard } from "@/components/jobs/team-link";
@@ -54,13 +55,23 @@ async function CareersHeader({ params }: { params: LayoutProps<"/jobs/[org]">["p
       <div aria-hidden="true" className="h-1" style={{ backgroundColor: accent }} />
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
         <Link href={`/jobs/${org.slug}`} className="flex min-w-0 items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white"
-            style={{ backgroundColor: accent }}
-          >
-            {org.name.trim().charAt(0).toUpperCase()}
-          </span>
+          {org.branding.logoUrl ? (
+            <Image
+              src={org.branding.logoUrl}
+              alt=""
+              width={36}
+              height={36}
+              className="size-9 shrink-0 rounded-lg bg-white object-contain ring-1 ring-stone-200"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white"
+              style={{ backgroundColor: accent }}
+            >
+              {org.name.trim().charAt(0).toUpperCase()}
+            </span>
+          )}
           <span className="truncate font-semibold tracking-tight text-stone-950">{org.name}</span>
         </Link>
         <nav className="flex items-center gap-5 text-sm">

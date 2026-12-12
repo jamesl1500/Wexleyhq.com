@@ -28,6 +28,10 @@ export type EmailToQueue = {
   attachments?: Attachment[];
   /** Unique per logical email: the same key is only ever queued and sent once. */
   idempotencyKey: string;
+  /** Hold it until then (the scheduled job sends it). Default: now. */
+  sendAfter?: Date;
+  /** The application it's about, so it can be cancelled (rejection emails). */
+  applicationId?: string;
 };
 
 export const MAX_ATTEMPTS = 6;
@@ -53,22 +57,26 @@ export async function queueEmails(emails: EmailToQueue[]): Promise<string[]> {
       text: e.email.text,
       attachments: (e.attachments ?? []) as unknown as Json,
       idempotency_key: e.idempotencyKey,
+      send_after: (e.sendAfter ?? new Date()).toISOString(),
+      application_id: e.applicationId ?? null,
     }));
   if (!rows.length) return [];
 
   const { data, error } = await createAdminClient()
     .from("email_outbox")
     .upsert(rows, { onConflict: "idempotency_key", ignoreDuplicates: true })
-    .select("id");
+    .select("id, send_after");
   if (error) {
     console.error("email queue failed", error);
     return [];
   }
 
   const ids = (data ?? []).map((r) => r.id);
-  if (ids.length) {
+  // Only what's due now goes straight out; held emails wait for the scheduled job.
+  const dueNow = (data ?? []).filter((r) => new Date(r.send_after).getTime() <= Date.now() + 1000).map((r) => r.id);
+  if (dueNow.length) {
     after(async () => {
-      await deliverDue({ ids }).catch((err) => console.error("email send failed", err));
+      await deliverDue({ ids: dueNow }).catch((err) => console.error("email send failed", err));
     });
   }
   return ids;

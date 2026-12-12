@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const scheduleInterview = vi.fn();
 const submitScorecard = vi.fn();
 const cancelInterview = vi.fn();
+const offerInterviewSlots = vi.fn();
 vi.mock("../../actions/interviews", () => ({
+  offerInterviewSlots: (...a: unknown[]) => offerInterviewSlots(...a),
   scheduleInterview: (...a: unknown[]) => scheduleInterview(...a),
   submitScorecard: (...a: unknown[]) => submitScorecard(...a),
   cancelInterview: (...a: unknown[]) => cancelInterview(...a),
@@ -24,6 +26,7 @@ beforeEach(() => {
   scheduleInterview.mockReset().mockResolvedValue({ id: "iv1" });
   submitScorecard.mockReset().mockResolvedValue({});
   cancelInterview.mockReset().mockResolvedValue({});
+  offerInterviewSlots.mockReset().mockResolvedValue({ id: "iv2" });
 });
 
 describe("ScheduleForm", () => {
@@ -43,7 +46,7 @@ describe("ScheduleForm", () => {
     await user.type(when, "2026-12-15T15:30");
     await user.click(screen.getByRole("button", { name: "Schedule interview" }));
 
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith("Interview"));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("Interview", false));
     expect(scheduleInterview).toHaveBeenCalledWith({
       applicationId: APP,
       title: "Interview",
@@ -54,6 +57,49 @@ describe("ScheduleForm", () => {
       notifyCandidate: true,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
+  });
+
+  it("offers several times for the candidate to pick", async () => {
+    const onDone = vi.fn();
+    render(<ScheduleForm applicationId={APP} team={team} onDone={onDone} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByText("Let the candidate choose"));
+    expect(screen.queryByLabelText(/Date and time/)).toBeNull();
+    expect(screen.getAllByLabelText(/^Time \d$/)).toHaveLength(3);
+
+    await user.click(screen.getByRole("button", { name: "Remove time 3" }));
+    const [first, second] = screen.getAllByLabelText(/^Time \d$/) as HTMLInputElement[];
+    await user.clear(first);
+    await user.type(first, "2026-12-15T15:30");
+    await user.clear(second);
+    await user.type(second, "2026-12-16T10:00");
+    await user.click(screen.getByRole("checkbox", { name: /Sam Rivera/ }));
+    await user.click(screen.getByRole("button", { name: "Send times to candidate" }));
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("Interview", true));
+    expect(scheduleInterview).not.toHaveBeenCalled();
+    expect(offerInterviewSlots).toHaveBeenCalledWith({
+      applicationId: APP,
+      title: "Interview",
+      slots: [new Date("2026-12-15T15:30").toISOString(), new Date("2026-12-16T10:00").toISOString()],
+      durationMinutes: 45,
+      interviewerIds: ["u1"],
+      meetingUrl: "",
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+  });
+
+  it("won't offer the same time twice", async () => {
+    render(<ScheduleForm applicationId={APP} team={team} onDone={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByText("Let the candidate choose"));
+    const [first, second] = screen.getAllByLabelText(/^Time \d$/) as HTMLInputElement[];
+    await user.clear(second);
+    await user.type(second, first.value);
+    await user.click(screen.getByRole("checkbox", { name: /Sam Rivera/ }));
+    await user.click(screen.getByRole("button", { name: "Send times to candidate" }));
+    expect(await screen.findByText("Each time can only be offered once")).toBeTruthy();
+    expect(offerInterviewSlots).not.toHaveBeenCalled();
   });
 
   it("shows server field errors on the right field", async () => {

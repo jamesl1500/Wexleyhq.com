@@ -8,7 +8,8 @@ import { toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
 import { safeNext } from "@/lib/auth/redirects";
 import { getMemberships } from "@/lib/auth/session";
 import { ACTIVE_ORG_COOKIE, actionContext } from "@/lib/dashboard/context";
-import { profileSettingsSchema, workspaceSettingsSchema } from "@/lib/dashboard/settings";
+import { DEFAULT_REJECTION_MESSAGE } from "@/lib/dashboard/rejection";
+import { profileSettingsSchema, readBranding, workspaceSettingsSchema } from "@/lib/dashboard/settings";
 import { createClient } from "@/lib/supabase/server";
 
 export type WorkspaceActionResult = { error?: string; fieldErrors?: FieldErrors; saved?: boolean };
@@ -44,13 +45,21 @@ export async function updateWorkspaceSettings(input: unknown): Promise<Workspace
   const v = parsed.data;
 
   const supabase = await createClient();
+  // The logo and cover photo are set on their own (actions/branding.ts); keep them.
+  const { data: current } = await supabase.from("organizations").select("branding").eq("id", ctx.org.orgId).maybeSingle();
+  const images = readBranding(current?.branding, ctx.org.orgId);
   // Only name, branding and settings are writable by admins (column grants); plan and slug aren't.
   const { data, error } = await supabase
     .from("organizations")
     .update({
       name: v.name,
-      branding: { accent: v.accent, intro: v.intro, website: v.website },
-      settings: { show_salary: v.showSalary, default_interview_minutes: v.defaultInterviewMinutes },
+      branding: { accent: v.accent, intro: v.intro, website: v.website, logo_path: images.logoPath, cover_path: images.coverPath },
+      settings: {
+        show_salary: v.showSalary,
+        default_interview_minutes: v.defaultInterviewMinutes,
+        // Kept empty while it's the default, so improvements to the default reach everyone.
+        rejection_message: v.rejectionMessage && v.rejectionMessage !== DEFAULT_REJECTION_MESSAGE ? v.rejectionMessage : null,
+      },
     })
     .eq("id", ctx.org.orgId)
     .select("id");

@@ -1,42 +1,59 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { RejectDialog, type RejectPreview, type RejectValues } from "@/components/dashboard/reject-dialog";
 import { useToast } from "@/components/dashboard/toast";
 import { buttonClass, selectClass } from "@/components/dashboard/ui";
 import { cx } from "@/components/marketing/ui";
+import { rejectedToast } from "@/lib/dashboard/rejection";
 import type { StageKind } from "@/lib/dashboard/schemas";
 import { moveApplication } from "../../actions/applications";
 
 export function StageControl({
   applicationId,
+  candidateName,
   currentStageId,
   stages,
+  preview,
 }: {
   applicationId: string;
+  candidateName: string | null;
   currentStageId: string;
   stages: { id: string; name: string; kind: StageKind }[];
+  preview: RejectPreview | null;
 }) {
   const toast = useToast();
   const [stageId, setStageId] = useState(currentStageId);
-  const [reason, setReason] = useState("");
+  const [rejectInto, setRejectInto] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const target = stages.find((s) => s.id === stageId);
   const changed = stageId !== currentStageId;
+  const current = stages.find((s) => s.id === currentStageId);
   const rejected = stages.find((s) => s.kind === "rejected");
 
-  const submit = (toStage: string, why?: string) => {
+  const submit = (toStage: string, rejection?: RejectValues) => {
     setError(null);
     startTransition(async () => {
-      const res = await moveApplication({ applicationId, stageId: toStage, reason: why });
+      const res = await moveApplication({ applicationId, stageId: toStage, ...rejection });
       if (res.error) {
         setError(res.error);
         return;
       }
-      setReason("");
       const to = stages.find((s) => s.id === toStage);
-      toast.show({ message: to?.kind === "rejected" ? "Candidate rejected" : `Moved to ${to?.name ?? "the new stage"}` });
+      setStageId(toStage);
+      toast.show({
+        message: rejection ? rejectedToast(candidateName ?? "Candidate", rejection.timing) : `Moved to ${to?.name ?? "the new stage"}`,
+        ...(rejection && current
+          ? { action: { label: "Undo", onClick: () => submit(current.id) } }
+          : {}),
+      });
     });
+  };
+
+  const move = () => {
+    if (target?.kind === "rejected") setRejectInto(target.id);
+    else submit(stageId);
   };
 
   return (
@@ -52,40 +69,31 @@ export function StageControl({
             </option>
           ))}
         </select>
-        <button
-          type="button"
-          disabled={!changed || pending}
-          onClick={() => submit(stageId, target?.kind === "rejected" ? reason : undefined)}
-          className={cx(buttonClass.primary, !changed && "opacity-50")}
-        >
+        <button type="button" disabled={!changed || pending} onClick={move} className={cx(buttonClass.primary, !changed && "opacity-50")}>
           {pending ? "Moving…" : "Move"}
         </button>
-        {rejected && currentStageId !== rejected.id && !changed && (
-          <button type="button" className={buttonClass.danger} disabled={pending} onClick={() => setStageId(rejected.id)}>
+        {rejected && current?.kind !== "rejected" && !changed && (
+          <button type="button" className={buttonClass.danger} disabled={pending} onClick={() => setRejectInto(rejected.id)}>
             Reject
           </button>
         )}
       </div>
-      {target?.kind === "rejected" && changed && (
-        <div className="animate-fade-up">
-          <label htmlFor="reason" className="text-sm font-medium text-stone-800">
-            Reason <span className="font-normal text-stone-500">(internal, optional)</span>
-          </label>
-          <input
-            id="reason"
-            value={reason}
-            maxLength={500}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. Not enough backend experience"
-            className={cx(selectClass, "mt-1 w-full pr-3")}
-          />
-        </div>
-      )}
       {error && (
         <p role="alert" className="text-sm text-rose-600">
           {error}
         </p>
       )}
+      <RejectDialog
+        open={rejectInto !== null}
+        who={candidateName}
+        preview={preview}
+        onClose={() => setRejectInto(null)}
+        onConfirm={(values) => {
+          const into = rejectInto;
+          setRejectInto(null);
+          if (into) submit(into, values);
+        }}
+      />
     </div>
   );
 }

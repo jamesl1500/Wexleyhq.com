@@ -42,7 +42,7 @@ export const getPublicOrg = cache(async (orgSlug: string): Promise<PublicOrg | n
     id: data.id,
     name: data.name,
     slug: data.slug,
-    branding: readBranding(data.branding),
+    branding: readBranding(data.branding, data.id),
     showSalary: readWorkspaceSettings(data.settings).showSalary,
   };
 });

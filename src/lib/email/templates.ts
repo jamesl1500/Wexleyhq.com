@@ -1,4 +1,5 @@
 import { INVITE_ROLES, type InviteRole } from "@/lib/auth/onboarding";
+import { fillMessage } from "@/lib/dashboard/rejection";
 import { isTimeZone } from "@/lib/time-zone";
 import { button, details, divider, esc, heading, layout, para, safeHref, steps } from "./html";
 
@@ -54,6 +55,7 @@ export type ApplicationReceivedData = {
   orgName: string;
   jobTitle: string;
   accent?: string;
+  logoUrl?: string | null;
   careersUrl: string;
   /** The candidate portal, where they can follow the application. */
   portalUrl: string;
@@ -67,6 +69,7 @@ export function applicationReceived(d: ApplicationReceivedData): RenderedEmail {
     html: layout({
       preheader: `Thanks for applying to ${d.orgName}. Here's what happens next.`,
       brand: d.orgName,
+      logoUrl: d.logoUrl,
       accent: d.accent,
       footer: `You're getting this because you applied for a role at ${d.orgName}.`,
       body: [
@@ -113,6 +116,7 @@ export type InterviewEmailData = {
   meetingUrl: string | null;
   interviewerNames: string[];
   accent?: string;
+  logoUrl?: string | null;
   /** Interviewers only: the candidate's page in the dashboard. */
   applicationUrl?: string;
   /** Candidates only: the application in the portal, to confirm or ask for another time. */
@@ -149,6 +153,7 @@ export function interviewScheduled(d: InterviewEmailData): RenderedEmail {
     html: layout({
       preheader: `${d.interviewTitle} on ${when}`,
       brand: d.orgName,
+      logoUrl: d.logoUrl,
       accent: d.accent,
       footer: forCandidate
         ? `You're getting this because you applied for a role at ${d.orgName}.`
@@ -203,6 +208,7 @@ export function interviewCancelled(d: InterviewEmailData): RenderedEmail {
     html: layout({
       preheader: `${d.interviewTitle} on ${when} is cancelled`,
       brand: d.orgName,
+      logoUrl: d.logoUrl,
       accent: d.accent,
       footer: forCandidate
         ? `You're getting this because you applied for a role at ${d.orgName}.`
@@ -244,6 +250,7 @@ export type NewApplicationData = {
   jobTitle: string;
   orgName: string;
   accent?: string;
+  logoUrl?: string | null;
   applicationUrl: string;
   /** How many fields Claude filled from the resume (the candidate reviewed them). */
   aiFilledCount: number;
@@ -264,6 +271,7 @@ export function newApplication(d: NewApplicationData): RenderedEmail {
     html: layout({
       preheader: `${d.candidateName} applied for ${d.jobTitle}.`,
       brand: d.orgName,
+      logoUrl: d.logoUrl,
       accent: d.accent,
       footer: `You're getting this because you posted ${d.jobTitle} at ${d.orgName}.`,
       body: [
@@ -342,6 +350,7 @@ export type InterviewResponseData = {
   response: "confirmed" | "reschedule_requested";
   note: string | null;
   accent?: string;
+  logoUrl?: string | null;
   applicationUrl: string;
 };
 
@@ -355,6 +364,7 @@ export function interviewResponse(d: InterviewResponseData): RenderedEmail {
     html: layout({
       preheader: confirmed ? `${d.candidateName} will be there on ${when}.` : `${d.candidateName} can't make ${when}.`,
       brand: d.orgName,
+      logoUrl: d.logoUrl,
       accent: d.accent,
       footer: `You're getting this because you scheduled this interview at ${d.orgName}.`,
       body: [
@@ -394,6 +404,7 @@ export type ApplicationWithdrawnData = {
   jobTitle: string;
   reason: string | null;
   accent?: string;
+  logoUrl?: string | null;
   applicationUrl: string;
 };
 
@@ -404,6 +415,7 @@ export function applicationWithdrawn(d: ApplicationWithdrawnData): RenderedEmail
     html: layout({
       preheader: `${d.candidateName} withdrew their application.`,
       brand: d.orgName,
+      logoUrl: d.logoUrl,
       accent: d.accent,
       footer: `You're getting this because you posted ${d.jobTitle} at ${d.orgName}.`,
       body: [
@@ -423,6 +435,106 @@ export function applicationWithdrawn(d: ApplicationWithdrawnData): RenderedEmail
       "",
       `Open candidate: ${d.applicationUrl}`,
       "Any upcoming interviews with them are still on the calendar. Cancel them from the candidate's page.",
+    ]),
+  };
+}
+
+export type ApplicationRejectedData = {
+  candidateName: string;
+  orgName: string;
+  jobTitle: string;
+  accent?: string;
+  logoUrl?: string | null;
+  /** The workspace's message, placeholders not yet filled. */
+  message: string;
+  careersUrl: string;
+};
+
+/**
+ * A kind "not moving forward". The internal reason never appears: the only text
+ * is the workspace's own message, which is plain text (escaped, paragraphs kept).
+ */
+export function applicationRejected(d: ApplicationRejectedData): RenderedEmail {
+  const name = firstName(d.candidateName);
+  const greeting = name ? `Hi ${name},` : "Hi,";
+  const body = fillMessage(d.message, { firstName: name, jobTitle: d.jobTitle, company: d.orgName });
+  const paragraphs = body.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  return {
+    subject: subject(`An update on your application to ${d.orgName}`),
+    html: layout({
+      preheader: `About your application for ${d.jobTitle}.`,
+      brand: d.orgName,
+      logoUrl: d.logoUrl,
+      accent: d.accent,
+      footer: `You're getting this because you applied for ${d.jobTitle} at ${d.orgName}.`,
+      body: [
+        para(esc(greeting)),
+        ...paragraphs.map((p) => para(esc(p).replace(/\n/g, "<br>"))),
+        para(esc(`The ${d.orgName} hiring team`)),
+        divider(),
+        para(`<a href="${safeHref(d.careersUrl)}" style="color:inherit">See other open roles at ${esc(d.orgName)}</a>`, { muted: true, small: true }),
+      ].join(""),
+    }),
+    text: plain([greeting, "", ...paragraphs.flatMap((p) => [p, ""]), `The ${d.orgName} hiring team`, "", `Other open roles: ${d.careersUrl}`]),
+  };
+}
+
+export type SlotsOfferedData = {
+  candidateName: string;
+  orgName: string;
+  jobTitle: string;
+  interviewTitle: string;
+  slots: Date[];
+  durationMinutes: number;
+  /** The scheduler's zone. The portal shows each time in the candidate's own zone. */
+  timeZone: string;
+  interviewerNames: string[];
+  accent?: string;
+  logoUrl?: string | null;
+  /** The application in the candidate portal, where they pick. */
+  portalUrl: string;
+};
+
+/** Ask the candidate to pick one of the offered times in the portal. */
+export function interviewSlotsOffered(d: SlotsOfferedData): RenderedEmail {
+  const name = firstName(d.candidateName);
+  const times = d.slots.map((s) => formatWhen(s, d.timeZone));
+  return {
+    subject: subject(`Pick a time: ${d.interviewTitle} with ${d.orgName}`),
+    html: layout({
+      preheader: `Choose a time for ${d.interviewTitle}.`,
+      brand: d.orgName,
+      logoUrl: d.logoUrl,
+      accent: d.accent,
+      footer: `You're getting this because you applied for ${d.jobTitle} at ${d.orgName}.`,
+      body: [
+        heading("Choose your interview time"),
+        para(esc(name ? `Hi ${name},` : "Hi,")),
+        para(
+          `${esc(d.orgName)} would like to set up <strong>${esc(d.interviewTitle)}</strong> (${esc(duration(d.durationMinutes))}) for the ${esc(d.jobTitle)} role${
+            d.interviewerNames.length ? ` with ${esc(list(d.interviewerNames))}` : ""
+          }. Pick the time that suits you best:`,
+        ),
+        details(times.map((t, i) => [i === 0 ? "Times" : "", esc(t)] as [string, string])),
+        button("Choose a time", d.portalUrl, d.accent),
+        para(
+          "Times can fill up, so the sooner the better. If none of them work, you can ask for others from the same page.",
+          { muted: true, small: true },
+        ),
+      ].join(""),
+    }),
+    text: plain([
+      name ? `Hi ${name},` : "Hi,",
+      "",
+      `${d.orgName} would like to set up ${d.interviewTitle} (${duration(d.durationMinutes)}) for the ${d.jobTitle} role${
+        d.interviewerNames.length ? ` with ${list(d.interviewerNames)}` : ""
+      }. Pick the time that suits you best:`,
+      "",
+      ...times.map((t) => `- ${t}`),
+      "",
+      `Choose a time: ${d.portalUrl}`,
+      "",
+      "If none of them work, you can ask for others from the same page.",
     ]),
   };
 }

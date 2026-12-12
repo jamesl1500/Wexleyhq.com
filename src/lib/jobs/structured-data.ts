@@ -40,7 +40,12 @@ export function jobPostingLd(job: PublicJob, org: PublicOrg): JsonLdObject {
     url: absoluteUrl(`/jobs/${org.slug}/${job.slug}`),
     directApply: true,
     identifier: { "@type": "PropertyValue", name: org.name, value: job.id },
-    hiringOrganization: { "@type": "Organization", name: org.name, sameAs: org.branding.website ?? absoluteUrl(`/jobs/${org.slug}`) },
+    hiringOrganization: {
+      "@type": "Organization",
+      name: org.name,
+      sameAs: org.branding.website ?? absoluteUrl(`/jobs/${org.slug}`),
+      ...(org.branding.logoUrl ? { logo: org.branding.logoUrl } : {}),
+    },
     ...(job.employment_type ? { employmentType: EMPLOYMENT_TYPES[job.employment_type] } : {}),
     ...(remote ? { jobLocationType: "TELECOMMUTE" } : {}),
     ...(job.location

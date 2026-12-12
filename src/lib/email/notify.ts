@@ -1,5 +1,6 @@
 import "server-only";
 import type { InviteRole } from "@/lib/auth/onboarding";
+import { readRejectionMessage } from "@/lib/dashboard/rejection";
 import { accentHex, readBranding } from "@/lib/dashboard/settings";
 import { site } from "@/lib/marketing/site";
 import { PORTAL_HOME, portalApplicationPath } from "@/lib/portal/paths";
@@ -9,10 +10,12 @@ import { queueEmails, type EmailToQueue } from "./outbox";
 import { fromAddress } from "./resend";
 import {
   applicationReceived,
+  applicationRejected,
   applicationWithdrawn,
   interviewCancelled,
   interviewResponse,
   interviewScheduled,
+  interviewSlotsOffered,
   newApplication,
   teamInvite,
   type InterviewEmailData,
@@ -48,9 +51,14 @@ async function people(ids: string[]): Promise<Person[]> {
 }
 
 async function loadOrg(orgId: string) {
-  const { data } = await createAdminClient().from("organizations").select("id, name, slug, branding").eq("id", orgId).maybeSingle();
+  const { data } = await createAdminClient()
+    .from("organizations")
+    .select("id, name, slug, branding, settings")
+    .eq("id", orgId)
+    .maybeSingle();
   if (!data) return null;
-  return { ...data, accent: accentHex(readBranding(data.branding).accent) };
+  const branding = readBranding(data.branding, data.id);
+  return { ...data, accent: accentHex(branding.accent), logoUrl: branding.logoUrl };
 }
 
 /** "Acme via Wexley": candidates see who's hiring, from Wexley's verified address. */
@@ -89,6 +97,7 @@ export function notifyApplicationSubmitted(applicationId: string): Promise<void>
           orgName: org.name,
           jobTitle: job.title,
           accent: org.accent,
+          logoUrl: org.logoUrl,
           careersUrl: `${site.url}/jobs/${org.slug}`,
           portalUrl: `${site.url}${PORTAL_HOME}`,
         }),
@@ -108,6 +117,7 @@ export function notifyApplicationSubmitted(applicationId: string): Promise<void>
           jobTitle: job.title,
           orgName: org.name,
           accent: org.accent,
+          logoUrl: org.logoUrl,
           applicationUrl: `${site.url}/dashboard/applications/${app.id}`,
           aiFilledCount: app.ai_prefilled_fields.length,
           hasResume: Boolean(app.resume_id),
@@ -115,6 +125,65 @@ export function notifyApplicationSubmitted(applicationId: string): Promise<void>
         idempotencyKey: `application.new:${app.id}:${member.id}`,
       });
     }
+    await queueEmails(emails);
+  });
+}
+
+/**
+ * Queue the rejection email for each application that asked for one, held
+ * until its rejection_visible_at. Moving the candidate out of Rejected before
+ * then cancels it (a database trigger).
+ */
+export function notifyApplicationsRejected(applicationIds: string[]): Promise<void> {
+  return safely("rejection", async () => {
+    if (!applicationIds.length) return;
+    const admin = createAdminClient();
+    const { data: apps } = await admin
+      .from("applications")
+      .select("id, org_id, job_id, candidate_id, withdrawn_at, rejection_email, rejection_visible_at")
+      .in("id", applicationIds);
+    const wanted = (apps ?? []).filter((a) => a.rejection_email && a.rejection_visible_at && !a.withdrawn_at);
+    if (!wanted.length) return;
+
+    const orgIds = [...new Set(wanted.map((a) => a.org_id))];
+    const [{ data: candidates }, { data: jobs }, orgs] = await Promise.all([
+      admin.from("candidates").select("id, full_name, email").in("id", [...new Set(wanted.map((a) => a.candidate_id))]),
+      admin.from("jobs").select("id, title").in("id", [...new Set(wanted.map((a) => a.job_id))]),
+      Promise.all(orgIds.map(loadOrg)),
+    ]);
+    const candidateById = new Map((candidates ?? []).map((c) => [c.id, c]));
+    const jobById = new Map((jobs ?? []).map((j) => [j.id, j]));
+    const orgById = new Map(orgs.flatMap((o) => (o ? [[o.id, o] as const] : [])));
+
+    const emails: EmailToQueue[] = wanted.flatMap((app) => {
+      const candidate = candidateById.get(app.candidate_id);
+      const job = jobById.get(app.job_id);
+      const org = orgById.get(app.org_id);
+      if (!candidate || !job || !org) return [];
+      const settings = (org.settings ?? {}) as Record<string, unknown>;
+      const sendAt = new Date(app.rejection_visible_at!);
+      return [
+        {
+          orgId: org.id,
+          template: "application_rejected",
+          to: candidate.email,
+          fromName: via(org.name),
+          email: applicationRejected({
+            candidateName: candidate.full_name,
+            orgName: org.name,
+            jobTitle: job.title,
+            accent: org.accent,
+          logoUrl: org.logoUrl,
+            message: readRejectionMessage(settings.rejection_message),
+            careersUrl: `${site.url}/jobs/${org.slug}`,
+          }),
+          // A rejection that was undone and made again is a new email.
+          idempotencyKey: `application.rejected:${app.id}:${sendAt.getTime()}`,
+          sendAfter: sendAt,
+          applicationId: app.id,
+        },
+      ];
+    });
     await queueEmails(emails);
   });
 }
@@ -141,6 +210,7 @@ export type InterviewSnapshot = {
   orgId: string;
   orgName: string;
   accent: string;
+  logoUrl: string | null;
   applicationId: string;
   title: string;
   start: Date;
@@ -186,6 +256,7 @@ export async function loadInterview(interviewId: string): Promise<InterviewSnaps
     orgId: org.id,
     orgName: org.name,
     accent: org.accent,
+          logoUrl: org.logoUrl,
     applicationId: iv.application_id,
     title: iv.title,
     start: new Date(iv.scheduled_at),
@@ -242,6 +313,7 @@ function interviewEmails(
     meetingUrl: iv.meetingUrl,
     interviewerNames: iv.interviewers.map((p) => p.name ?? p.email.split("@")[0]),
     accent: iv.accent,
+    logoUrl: iv.logoUrl,
   };
 
   const emails: EmailToQueue[] = iv.interviewers.map((p) => ({
@@ -312,6 +384,68 @@ export function notifyInterviewCancelled(iv: InterviewSnapshot, opts: { timeZone
   });
 }
 
+/** Email the candidate the offered times, with a link to pick one in the portal. */
+export function notifySlotsOffered(interviewId: string, opts: { timeZone: string; schedulerId: string }): Promise<void> {
+  return safely("slots offered", async () => {
+    const admin = createAdminClient();
+    const { data: iv } = await admin
+      .from("interviews")
+      .select("id, org_id, application_id, title, duration_minutes, interviewer_ids, slot_options, scheduled_at")
+      .eq("id", interviewId)
+      .maybeSingle();
+    if (!iv || iv.scheduled_at || !iv.slot_options.length) return;
+    const { data: app } = await admin.from("applications").select("candidate_id, job_id").eq("id", iv.application_id).maybeSingle();
+    if (!app) return;
+    const [{ data: candidate }, { data: job }, org, panel, [scheduler]] = await Promise.all([
+      admin.from("candidates").select("full_name, email").eq("id", app.candidate_id).maybeSingle(),
+      admin.from("jobs").select("title").eq("id", app.job_id).maybeSingle(),
+      loadOrg(iv.org_id),
+      people(iv.interviewer_ids),
+      people([opts.schedulerId]),
+    ]);
+    if (!candidate || !job || !org) return;
+    await queueEmails([
+      {
+        orgId: org.id,
+        template: "interview_slots_offered",
+        to: candidate.email,
+        fromName: via(org.name),
+        replyTo: scheduler?.email ?? null,
+        email: interviewSlotsOffered({
+          candidateName: candidate.full_name,
+          orgName: org.name,
+          jobTitle: job.title,
+          interviewTitle: iv.title,
+          slots: iv.slot_options.map((s) => new Date(s)),
+          durationMinutes: iv.duration_minutes,
+          timeZone: opts.timeZone,
+          interviewerNames: panel.map((p) => p.name ?? p.email.split("@")[0]),
+          accent: org.accent,
+          logoUrl: org.logoUrl,
+          portalUrl: `${site.url}${portalApplicationPath(iv.application_id)}`,
+        }),
+        idempotencyKey: `interview.slots:${iv.id}`,
+      },
+    ]);
+  });
+}
+
+/**
+ * The candidate picked a time: calendar invites to the panel and the
+ * candidate, and a note to whoever offered the times.
+ */
+export function notifySlotPicked(interviewId: string): Promise<void> {
+  return safely("slot picked", async () => {
+    const iv = await loadInterview(interviewId);
+    if (!iv) return;
+    const [scheduler] = iv.createdBy ? await people([iv.createdBy]) : [];
+    await queueEmails(
+      interviewEmails(iv, "scheduled", { timeZone: iv.timeZone ?? "UTC", includeCandidate: true, replyTo: scheduler?.email ?? null }),
+    );
+    await notifyInterviewResponse(interviewId);
+  });
+}
+
 /** Tell whoever scheduled the interview (or the admins) how the candidate answered. */
 export function notifyInterviewResponse(interviewId: string): Promise<void> {
   return safely("interview response", async () => {
@@ -335,6 +469,7 @@ export function notifyInterviewResponse(interviewId: string): Promise<void> {
           response: iv.candidateResponse!,
           note: iv.candidateNote,
           accent: iv.accent,
+    logoUrl: iv.logoUrl,
           applicationUrl: `${site.url}/dashboard/applications/${iv.applicationId}`,
         }),
         // A candidate can change their answer; each answer is its own email.
@@ -375,6 +510,7 @@ export function notifyApplicationWithdrawn(applicationId: string): Promise<void>
           jobTitle: job.title,
           reason: app.withdrawn_reason,
           accent: org.accent,
+          logoUrl: org.logoUrl,
           applicationUrl: `${site.url}/dashboard/applications/${app.id}`,
         }),
         idempotencyKey: `application.withdrawn:${app.id}:${member.id}`,
