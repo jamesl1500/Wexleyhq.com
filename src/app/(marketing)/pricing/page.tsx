@@ -104,7 +104,7 @@ export default function PricingPage() {
                 <h2 className="text-lg font-semibold text-stone-950">{plan.name}</h2>
                 <p className="mt-1 text-sm text-stone-600">{plan.blurb}</p>
                 <p className="mt-6 flex items-baseline gap-2">
-                  <span className="text-4xl font-semibold tracking-tight text-stone-950">{plan.price}</span>
+                  <span className="font-heading text-5xl font-semibold tracking-[-0.02em] text-stone-950">{plan.price}</span>
                   <span className="text-sm text-stone-500">{plan.priceNote}</span>
                 </p>
                 {plan.monthly && <p className="mt-1 text-sm text-stone-500">{plan.monthly}</p>}
@@ -139,7 +139,7 @@ export default function PricingPage() {
       {/* Comparison */}
       <section className="border-y border-stone-200 bg-white py-24" aria-labelledby="compare-heading">
         <Container>
-          <h2 id="compare-heading" className="text-3xl font-semibold tracking-tight text-stone-950">
+          <h2 id="compare-heading" className="font-heading text-3xl font-semibold tracking-[-0.02em] text-stone-950">
             Compare plans
           </h2>
           <div className="mt-10 overflow-x-auto">

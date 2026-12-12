@@ -10,21 +10,38 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-fraunces), Georgia, serif;
 }
 
-/* Wexley brand: a deep indigo used for actions, highlights and data. */
+/*
+ * Wexley's shape language: hairline rings, near-square corners. Overriding the
+ * radius scale here reshapes every card, button and field at once; rounded-full
+ * (avatars, dots) is untouched.
+ */
 @theme {
-  --color-brand-50: #f1f0ff;
-  --color-brand-100: #e5e3ff;
-  --color-brand-200: #cdc9ff;
-  --color-brand-300: #aaa2ff;
-  --color-brand-400: #8574fc;
-  --color-brand-500: #6a50f6;
-  --color-brand-600: #5a34eb;
-  --color-brand-700: #4b26cf;
-  --color-brand-800: #3e21a8;
-  --color-brand-900: #351f85;
-  --color-brand-950: #1f1159;
+  --radius-xs: 1px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 6px;
+  --radius-2xl: 8px;
+  --radius-3xl: 10px;
+}
+
+/* Wexley brand: a deep forest green used for actions, highlights and data.
+   brand-600 on white is 5.5:1, so it carries button labels and links. */
+@theme {
+  --color-brand-50: #effaf4;
+  --color-brand-100: #d8f3e3;
+  --color-brand-200: #b2e5c9;
+  --color-brand-300: #7fcfa6;
+  --color-brand-400: #48b27f;
+  --color-brand-500: #239563;
+  --color-brand-600: #14784d;
+  --color-brand-700: #11613f;
+  --color-brand-800: #114e34;
+  --color-brand-900: #10402c;
+  --color-brand-950: #062419;
 
   --animate-fade-up: fade-up 0.5s ease-out both;
   --animate-fade-in: fade-in 0.2s ease-out both;
@@ -171,7 +188,8 @@ body {
   }
   .prose-wexley h2 {
     margin-top: 2.25em;
-    font-size: 1.5rem;
+    font-family: var(--font-heading);
+    font-size: 1.625rem;
     font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--color-stone-900);
@@ -221,6 +239,13 @@ body {
  * gets the pointer; disabled controls keep the default.
  */
 @layer base {
+  /* Page titles everywhere use the display face; utilities still override it. */
+  h1 {
+    font-family: var(--font-heading);
+    font-optical-sizing: auto;
+    letter-spacing: -0.02em;
+  }
+
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   input[type="button"]:not(:disabled),

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Mockup, Stage } from "@/components/marketing/mockup";
 import {
@@ -7,6 +8,7 @@ import {
   ButtonLink,
   CheckList,
   Container,
+  DetailSkeleton,
   CtaBand,
   FaqList,
   JsonLd,
@@ -31,7 +33,17 @@ export async function generateMetadata({ params }: PageProps<"/solutions/[segmen
   });
 }
 
-export default async function SolutionPage({ params }: PageProps<"/solutions/[segment]">) {
+// The whole page depends on the URL, so it streams behind a hero-shaped
+// fallback; that keeps the route's App Shell shared across links.
+export default function SolutionPage({ params }: PageProps<"/solutions/[segment]">) {
+  return (
+    <Suspense fallback={<DetailSkeleton />}>
+      <Solution params={params} />
+    </Suspense>
+  );
+}
+
+async function Solution({ params }: Pick<PageProps<"/solutions/[segment]">, "params">) {
   const { segment } = await params;
   const solution = getSolution(segment);
   if (!solution) notFound();
@@ -92,7 +104,7 @@ export default async function SolutionPage({ params }: PageProps<"/solutions/[se
             {solution.outcomes.map((o, i) => (
               <div key={o.title} className="grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
                 <div className={i % 2 === 1 ? "lg:order-2" : undefined}>
-                  <h3 className="text-2xl font-semibold tracking-tight text-balance text-stone-950 sm:text-3xl">{o.title}</h3>
+                  <h3 className="font-heading text-2xl font-semibold tracking-[-0.02em] text-balance text-stone-950 sm:text-3xl">{o.title}</h3>
                   <p className="mt-4 text-lg leading-8 text-stone-600">{o.body}</p>
                   <CheckList items={o.points} className="mt-6" />
                 </div>
@@ -111,7 +123,7 @@ export default async function SolutionPage({ params }: PageProps<"/solutions/[se
           <div className="grid items-center gap-8 rounded-3xl bg-brand-50 p-8 ring-1 ring-brand-200 sm:p-12 lg:grid-cols-[1.4fr_1fr]">
             <div>
               <p className="text-sm font-semibold text-brand-700">Recommended for {solution.name.toLowerCase()}</p>
-              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-stone-950">
+              <h2 className="font-heading mt-2 text-3xl font-semibold tracking-[-0.02em] text-stone-950">
                 {plan.name}: {plan.price}
                 {plan.price.startsWith("$") && <span className="text-lg font-normal text-stone-500"> {plan.priceNote}</span>}
               </h2>

@@ -26,7 +26,7 @@ export function Stage({ children, className }: { children: React.ReactNode; clas
     <div className={`relative isolate min-w-0 ${className ?? ""}`}>
       <div
         aria-hidden="true"
-        className="absolute -inset-4 -z-10 rounded-[2rem] bg-gradient-to-br from-brand-100 via-white to-amber-50 sm:-inset-8"
+        className="absolute -inset-4 -z-10 rounded-2xl bg-gradient-to-br from-brand-100 via-white to-amber-50 sm:-inset-8"
       />
       {children}
     </div>

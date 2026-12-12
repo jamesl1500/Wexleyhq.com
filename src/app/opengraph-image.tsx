@@ -15,7 +15,7 @@ export default function OpengraphImage() {
           flexDirection: "column",
           justifyContent: "space-between",
           padding: 72,
-          background: "linear-gradient(135deg, #1f1159 0%, #351f85 45%, #5a34eb 100%)",
+          background: "linear-gradient(135deg, #062419 0%, #10402c 45%, #14784d 100%)",
           color: "white",
         }}
       >
@@ -26,7 +26,7 @@ export default function OpengraphImage() {
               height: 56,
               borderRadius: 14,
               background: "white",
-              color: "#5a34eb",
+              color: "#14784d",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -42,7 +42,7 @@ export default function OpengraphImage() {
           <div style={{ fontSize: 72, fontWeight: 700, lineHeight: 1.05, letterSpacing: -2, maxWidth: 950 }}>
             Hiring that starts with a resume, not a form.
           </div>
-          <div style={{ marginTop: 28, fontSize: 30, color: "#cdc9ff", maxWidth: 900 }}>
+          <div style={{ marginTop: 28, fontSize: 30, color: "#b2e5c9", maxWidth: 900 }}>
             The applicant tracking system where candidates apply in seconds.
           </div>
         </div>

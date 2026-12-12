@@ -25,7 +25,7 @@ export function CheckInbox({
           <path d="M3.5 6.5h17v11h-17z M4 7l8 6 8-6" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
         </svg>
       </span>
-      <h2 className="mt-6 text-2xl font-semibold tracking-tight text-stone-950">{title}</h2>
+      <h2 className="font-heading mt-6 text-2xl font-semibold tracking-[-0.02em] text-stone-950">{title}</h2>
       <p className="mt-3 leading-7 text-stone-600">
         We sent an email to <span className="font-medium text-stone-900">{email}</span>. {body}
       </p>

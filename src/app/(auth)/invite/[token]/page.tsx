@@ -44,7 +44,7 @@ async function Invite({ params }: { params: PageProps<"/invite/[token]">["params
   const next = `/invite/${token}`;
   const heading = (
     <>
-      <p className="text-sm font-semibold text-brand-600">You&apos;re invited</p>
+      <p className="font-mono text-xs tracking-[0.16em] text-stone-500 uppercase">You&apos;re invited</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-balance text-stone-950">
         Join {invite.orgName} on Wexley
       </h1>

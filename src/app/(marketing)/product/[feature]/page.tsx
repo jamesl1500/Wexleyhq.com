@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Mockup, Stage } from "@/components/marketing/mockup";
 import {
@@ -7,6 +8,7 @@ import {
   ButtonLink,
   CheckList,
   Container,
+  DetailSkeleton,
   CtaBand,
   Eyebrow,
   FaqList,
@@ -27,7 +29,17 @@ export async function generateMetadata({ params }: PageProps<"/product/[feature]
   return pageMetadata({ title: feature.seoTitle, description: feature.seoDescription, path: `/product/${feature.slug}` });
 }
 
-export default async function FeaturePage({ params }: PageProps<"/product/[feature]">) {
+// The whole page depends on the URL, so it streams behind a hero-shaped
+// fallback; that keeps the route's App Shell shared across links.
+export default function FeaturePage({ params }: PageProps<"/product/[feature]">) {
+  return (
+    <Suspense fallback={<DetailSkeleton />}>
+      <Feature params={params} />
+    </Suspense>
+  );
+}
+
+async function Feature({ params }: Pick<PageProps<"/product/[feature]">, "params">) {
   const { feature: slug } = await params;
   const feature = getFeature(slug);
   if (!feature) notFound();
@@ -92,7 +104,7 @@ export default async function FeaturePage({ params }: PageProps<"/product/[featu
             <div key={s.title} className="grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
               <div className={i % 2 === 1 ? "lg:order-2" : undefined}>
                 <Eyebrow>{s.eyebrow}</Eyebrow>
-                <h2 className="mt-3 text-3xl font-semibold tracking-tight text-balance text-stone-950">{s.title}</h2>
+                <h2 className="font-heading mt-3 text-3xl font-semibold tracking-[-0.02em] text-balance text-stone-950">{s.title}</h2>
                 <p className="mt-4 text-lg leading-8 text-stone-600">{s.body}</p>
                 <CheckList items={s.points} className="mt-6" />
               </div>

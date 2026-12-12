@@ -90,14 +90,14 @@ export default function Home() {
           <div className="animate-fade-up">
             <Link
               href="/product/resume-autofill"
-              className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-sm text-stone-700 shadow-sm ring-1 ring-stone-200 transition hover:ring-brand-300"
+              className="inline-flex items-center gap-2 rounded-md bg-white py-1 pr-3 pl-1 text-sm text-stone-700 ring-1 ring-stone-200 transition hover:ring-brand-300"
             >
-              <span className="rounded-full bg-brand-600 px-2 py-0.5 text-xs font-medium text-white">New</span>
+              <span className="rounded-sm bg-brand-600 px-1.5 py-0.5 font-mono text-[0.6875rem] tracking-[0.12em] text-white uppercase">New</span>
               Resume autofill, powered by Claude
               <Arrow className="text-stone-400" />
             </Link>
-            <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance text-stone-950 sm:text-5xl lg:text-6xl">
-              Hiring that starts with a resume, <span className="text-brand-600">not a form.</span>
+            <h1 className="mt-6 text-5xl leading-[1.04] font-semibold text-balance text-stone-950 lg:text-7xl">
+              Hiring that starts with a resume, <em className="font-normal text-brand-600">not a form.</em>
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-8 text-pretty text-stone-600">
               Wexley is the applicant tracking system where candidates apply in seconds. They upload a resume, Claude
@@ -159,7 +159,7 @@ export default function Home() {
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div className="max-w-3xl">
               <Eyebrow>The platform</Eyebrow>
-              <h2 id="platform-heading" className="mt-3 text-3xl font-semibold tracking-tight text-balance text-stone-950 sm:text-4xl">
+              <h2 id="platform-heading" className="font-heading mt-3 text-3xl font-semibold tracking-[-0.02em] text-balance text-stone-950 sm:text-4xl">
                 Everything from the first click to the signed offer.
               </h2>
             </div>
@@ -174,7 +174,7 @@ export default function Home() {
               <div key={f.slug} className="grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
                 <div className={i % 2 === 1 ? "lg:order-2" : undefined}>
                   <Eyebrow>{f.eyebrow}</Eyebrow>
-                  <h3 className="mt-3 text-2xl font-semibold tracking-tight text-balance text-stone-950 sm:text-3xl">
+                  <h3 className="font-heading mt-3 text-2xl font-semibold tracking-[-0.02em] text-balance text-stone-950 sm:text-3xl">
                     {f.headline}
                   </h3>
                   <p className="mt-4 text-lg leading-8 text-stone-600">{f.sections[0].body}</p>
@@ -230,8 +230,8 @@ export default function Home() {
           <div aria-hidden="true" className="absolute -right-40 -bottom-40 -z-10 size-[36rem] rounded-full bg-brand-700/30 blur-3xl" />
           <Container className="grid gap-14 lg:grid-cols-2">
             <div>
-              <p className="text-sm font-semibold tracking-wide text-brand-300">Responsible AI</p>
-              <h2 className="mt-3 text-3xl font-semibold tracking-tight text-balance text-white sm:text-4xl">
+              <p className="font-mono text-xs tracking-[0.16em] text-brand-300 uppercase">Responsible AI</p>
+              <h2 className="font-heading mt-3 text-3xl font-semibold tracking-[-0.02em] text-balance text-white sm:text-4xl">
                 AI that does the typing. People who make the decisions.
               </h2>
               <p className="mt-5 text-lg leading-8 text-stone-300">
@@ -275,7 +275,7 @@ export default function Home() {
                 href={`/solutions/${s.slug}`}
                 className="group flex flex-col rounded-2xl border border-stone-200 bg-white p-7 transition hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-lg hover:shadow-brand-900/5"
               >
-                <p className="text-sm font-semibold text-brand-600">{s.name}</p>
+                <p className="font-mono text-xs tracking-[0.16em] text-stone-500 uppercase">{s.name}</p>
                 <h3 className="mt-3 text-xl font-semibold tracking-tight text-stone-950">{s.headline}</h3>
                 <p className="mt-3 flex-1 leading-7 text-stone-600">{s.pains[0].body}</p>
                 <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-stone-900 group-hover:text-brand-700">
@@ -292,7 +292,7 @@ export default function Home() {
         <Container className="grid items-center gap-10 lg:grid-cols-[1fr_1.3fr]">
           <div>
             <Eyebrow>Security</Eyebrow>
-            <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-950 sm:text-3xl">
+            <h2 className="font-heading mt-3 text-2xl font-semibold tracking-[-0.02em] text-stone-950 sm:text-3xl">
               Candidate data deserves better than a shared spreadsheet.
             </h2>
             <Link href="/security" className="mt-6 inline-flex items-center gap-1.5 font-medium text-brand-700 hover:text-brand-800">

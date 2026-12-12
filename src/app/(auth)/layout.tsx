@@ -26,7 +26,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         <div className="absolute -bottom-40 -left-20 -z-10 size-[28rem] rounded-full bg-brand-800/40 blur-3xl" />
         <div className="max-w-lg">
           <AiBadge>Resume autofill, powered by Claude</AiBadge>
-          <p className="mt-6 text-3xl font-semibold tracking-tight text-balance text-white">
+          <p className="mt-6 font-heading text-4xl leading-tight font-semibold tracking-[-0.02em] text-balance text-white">
             Complete applications from the people you actually want to hire.
           </p>
           <p className="mt-4 leading-7 text-stone-400">

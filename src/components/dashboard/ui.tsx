@@ -24,7 +24,7 @@ export function PageHeader({
       )}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-950">{title}</h1>
+          <h1 className="text-[1.75rem] leading-tight font-semibold text-stone-950">{title}</h1>
           {description && <div className="mt-1.5 text-sm text-stone-600">{description}</div>}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
@@ -63,7 +63,7 @@ export const STATUS_LABELS: Record<JobStatus, string> = {
 
 export function JobStatusBadge({ status }: { status: JobStatus }) {
   return (
-    <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1", STATUS_STYLES[status])}>
+    <span className={cx("inline-flex items-center rounded-sm px-1.5 py-0.5 text-xs font-medium ring-1", STATUS_STYLES[status])}>
       {STATUS_LABELS[status]}
     </span>
   );
@@ -72,7 +72,7 @@ export function JobStatusBadge({ status }: { status: JobStatus }) {
 const STAGE_STYLES: Record<StageKind, string> = {
   applied: "bg-sky-50 text-sky-700 ring-sky-200",
   screen: "bg-violet-50 text-violet-700 ring-violet-200",
-  interview: "bg-brand-50 text-brand-700 ring-brand-200",
+  interview: "bg-indigo-50 text-indigo-700 ring-indigo-200",
   offer: "bg-amber-50 text-amber-800 ring-amber-200",
   hired: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   rejected: "bg-stone-100 text-stone-600 ring-stone-200",
@@ -80,7 +80,7 @@ const STAGE_STYLES: Record<StageKind, string> = {
 
 export function StageBadge({ name, kind }: { name: string; kind: StageKind }) {
   return (
-    <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1", STAGE_STYLES[kind])}>
+    <span className={cx("inline-flex items-center rounded-sm px-1.5 py-0.5 text-xs font-medium ring-1", STAGE_STYLES[kind])}>
       {name}
     </span>
   );
@@ -104,7 +104,7 @@ export function AiBadge({ title = "Filled from the resume by AI and confirmed by
   return (
     <span
       title={title}
-      className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-1.5 py-0.5 text-[0.6875rem] font-medium text-brand-700 ring-1 ring-brand-200"
+      className="inline-flex items-center gap-1 rounded-sm bg-brand-50 px-1.5 py-0.5 text-[0.6875rem] font-medium text-brand-700 ring-1 ring-brand-200"
     >
       <svg viewBox="0 0 12 12" className="size-2.5" fill="currentColor" aria-hidden="true">
         <path d="M6 0l1.4 4.6L12 6l-4.6 1.4L6 12 4.6 7.4 0 6l4.6-1.4z" />
@@ -120,14 +120,14 @@ export function Skeleton({ className }: { className?: string }) {
 
 export const buttonClass = {
   primary:
-    "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-sm font-medium text-white shadow-sm transition hover:bg-brand-700 disabled:cursor-wait disabled:opacity-70",
+    "inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-brand-600 px-3.5 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-wait disabled:opacity-70",
   secondary:
-    "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 text-sm font-medium text-stone-800 ring-1 ring-stone-300 transition ring-inset hover:bg-stone-50 disabled:cursor-wait disabled:opacity-70",
+    "inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-white px-3.5 text-sm font-medium text-stone-800 ring-1 ring-stone-300 transition ring-inset hover:bg-stone-50 disabled:cursor-wait disabled:opacity-70",
   danger:
-    "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 text-sm font-medium text-rose-700 ring-1 ring-rose-200 transition ring-inset hover:bg-rose-50 disabled:cursor-wait disabled:opacity-70",
+    "inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-white px-3.5 text-sm font-medium text-rose-700 ring-1 ring-rose-200 transition ring-inset hover:bg-rose-50 disabled:cursor-wait disabled:opacity-70",
   ghost:
     "inline-flex h-8 items-center justify-center rounded-md px-2.5 text-sm font-medium text-stone-600 transition hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50",
 } as const;
 
 export const selectClass =
-  "h-9 rounded-lg border border-stone-300 bg-white pr-8 pl-3 text-sm text-stone-900 shadow-sm outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100 disabled:bg-stone-50";
+  "h-9 rounded-md border border-stone-300 bg-white pr-8 pl-3 text-sm text-stone-900 outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100 disabled:bg-stone-50";
