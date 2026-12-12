@@ -1,3 +1,5 @@
+import { rejectionCategoryLabel } from "./rejection";
+
 /** Turn audit-trail events into readable lines for the activity timeline. */
 
 type Payload = Record<string, unknown> | null | undefined;
@@ -36,8 +38,9 @@ export function describeEvent(type: string, payload: Payload): string {
     case "stage_changed": {
       const to = str(p.to) ?? "another stage";
       if (p.to_kind === "rejected") {
-        const reason = str(p.reason);
-        return reason ? `Rejected: ${reason}` : "Rejected";
+        const why = [rejectionCategoryLabel(p.category), str(p.reason)].filter(Boolean).join(". ");
+        const emailed = str(p.email_at) ? " · email scheduled" : "";
+        return `${why ? `Rejected: ${why}` : "Rejected"}${emailed}`;
       }
       if (p.to_kind === "hired") return "Marked as hired";
       const from = str(p.from);
@@ -45,7 +48,13 @@ export function describeEvent(type: string, payload: Payload): string {
     }
     case "interview.scheduled": {
       const title = str(p.title);
+      if (p.picked_by === "candidate") return `Candidate picked a time for ${title ?? "the interview"}`;
       return title ? `Scheduled ${title}` : "Scheduled an interview";
+    }
+    case "interview.slots_offered": {
+      const title = str(p.title) ?? "an interview";
+      const n = typeof p.count === "number" ? p.count : null;
+      return `Offered ${n ? `${n} ${n === 1 ? "time" : "times"}` : "times"} for ${title}`;
     }
     case "interview.cancelled": {
       const title = str(p.title);

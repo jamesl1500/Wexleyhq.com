@@ -27,8 +27,8 @@ const row = (over: Record<string, unknown> = {}) => ({
 
 const fetchMock = vi.fn();
 
-function setDb(claimed: unknown[]) {
-  h.db = Object.assign(createQueryMock({ email_outbox: { data: [{ id: "e1" }] } }), {
+function setDb(claimed: unknown[], queued: unknown[] = [{ id: "e1", send_after: new Date().toISOString() }]) {
+  h.db = Object.assign(createQueryMock({ email_outbox: { data: queued } }), {
     rpc: vi.fn().mockResolvedValue({ data: claimed, error: null }),
   });
 }
@@ -62,6 +62,27 @@ describe("queueEmails", () => {
     expect(upsert[1][0]).toEqual([expect.objectContaining({ to_email: "ada@example.com", idempotency_key: "k1" })]);
     expect(upsert[1][1]).toEqual({ onConflict: "idempotency_key", ignoreDuplicates: true });
     expect(after).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds emails with a later send time for the scheduled job", async () => {
+    const later = new Date(Date.now() + 86_400_000);
+    setDb([], [{ id: "e2", send_after: later.toISOString() }]);
+    vi.mocked(after).mockClear();
+    const ids = await queueEmails([
+      {
+        orgId: "o1",
+        template: "application_rejected",
+        to: "ada@example.com",
+        email: { subject: "s", html: "h", text: "t" },
+        idempotencyKey: "k3",
+        sendAfter: later,
+        applicationId: "a1",
+      },
+    ]);
+    expect(ids).toEqual(["e2"]);
+    const upsert = h.db.calls[0].ops.find(([op]) => op === "upsert")!;
+    expect(upsert[1][0]).toEqual([expect.objectContaining({ send_after: later.toISOString(), application_id: "a1" })]);
+    expect(after).not.toHaveBeenCalled();
   });
 });
 

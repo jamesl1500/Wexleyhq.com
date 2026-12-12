@@ -7,17 +7,54 @@ vi.mock("next/headers", () => mocks.headers());
 vi.mock("next/navigation", () => mocks.navigation());
 vi.mock("next/cache", () => mocks.cache());
 vi.mock("@/lib/supabase/server", () => mocks.supabase());
+const notifyApplicationsRejected = vi.fn();
+vi.mock("@/lib/email/notify", () => ({ notifyApplicationsRejected: (...a: unknown[]) => notifyApplicationsRejected(...a) }));
 
-const { addNote, deleteNote, moveApplication } = await import("./applications");
+const { addNote, deleteNote, moveApplication, moveApplications, rejectApplications } = await import("./applications");
+const APP_2 = "0b6f1a2c-3d4e-4f50-8a61-7b8c9d0e1f2a";
+const DAY = 86_400_000;
 const NOTE = "72d2f1b5-8394-45c6-9012-7d8e9fa0b1c2";
 
-beforeEach(resetState);
+beforeEach(() => {
+  resetState();
+  notifyApplicationsRejected.mockReset();
+});
 
 describe("moveApplication", () => {
   it("moves through the atomic RPC and refreshes", async () => {
     expect(await moveApplication({ applicationId: APP, stageId: STAGE, reason: "  Timing  " })).toEqual({});
-    expect(state.rpc).toHaveBeenCalledWith("move_application", { p_application: APP, p_stage: STAGE, p_reason: "Timing" });
+    expect(state.rpc).toHaveBeenCalledWith("move_application", expect.objectContaining({ p_application: APP, p_stage: STAGE, p_reason: "Timing" }));
     expect(state.refresh).toHaveBeenCalled();
+    expect(notifyApplicationsRejected).not.toHaveBeenCalled();
+  });
+
+  it("passes the rejection reason and email time, and queues the email", async () => {
+    state.rpc.mockResolvedValue({ data: { to_kind: "rejected", changed: true }, error: null });
+    const before = Date.now();
+    expect(await moveApplication({ applicationId: APP, stageId: STAGE, category: "experience", timing: "two_days" })).toEqual({});
+    const args = state.rpc.mock.calls[0][1];
+    expect(args).toMatchObject({ p_category: "experience", p_email: true });
+    const at = new Date(args.p_visible_at).getTime();
+    expect(at).toBeGreaterThanOrEqual(before + 2 * DAY);
+    expect(at).toBeLessThan(before + 2 * DAY + 60_000);
+    expect(notifyApplicationsRejected).toHaveBeenCalledWith([APP]);
+  });
+
+  it("rejects without an email when asked", async () => {
+    state.rpc.mockResolvedValue({ data: { to_kind: "rejected", changed: true }, error: null });
+    await moveApplication({ applicationId: APP, stageId: STAGE, category: "other", timing: "none" });
+    expect(state.rpc.mock.calls[0][1]).toMatchObject({ p_visible_at: null, p_email: false });
+  });
+
+  it("doesn't email again when nothing changed", async () => {
+    state.rpc.mockResolvedValue({ data: { to_kind: "rejected", changed: false }, error: null });
+    await moveApplication({ applicationId: APP, stageId: STAGE, category: "other" });
+    expect(notifyApplicationsRejected).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unknown rejection reason", async () => {
+    expect(await moveApplication({ applicationId: APP, stageId: STAGE, category: "vibes" })).toEqual({ error: "That isn't a valid move." });
+    expect(state.rpc).not.toHaveBeenCalled();
   });
 
   it("allows hiring managers", async () => {
@@ -43,6 +80,65 @@ describe("moveApplication", () => {
     state.rpc.mockResolvedValue({ error: { code, message: "x" } });
     expect((await moveApplication({ applicationId: APP, stageId: STAGE })).error).toMatch(message);
     expect(state.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("moveApplications", () => {
+  it("moves by stage kind across jobs and reports who moved", async () => {
+    state.rpc.mockResolvedValue({ data: [APP], error: null });
+    expect(await moveApplications({ applicationIds: [APP, APP_2], kind: "interview" })).toEqual({ moved: [APP] });
+    expect(state.rpc).toHaveBeenCalledWith("bulk_move_applications", { p_applications: [APP, APP_2], p_stage: null, p_kind: "interview" });
+  });
+
+  it("moves to an exact stage", async () => {
+    state.rpc.mockResolvedValue({ data: [APP], error: null });
+    await moveApplications({ applicationIds: [APP], stageId: STAGE });
+    expect(state.rpc).toHaveBeenCalledWith("bulk_move_applications", { p_applications: [APP], p_stage: STAGE, p_kind: null });
+  });
+
+  it("won't reject in bulk without a reason, or take both targets", async () => {
+    expect((await moveApplications({ applicationIds: [APP], kind: "rejected" })).error).toBeTruthy();
+    expect((await moveApplications({ applicationIds: [APP], kind: "screen", stageId: STAGE })).error).toBeTruthy();
+    expect((await moveApplications({ applicationIds: [], kind: "screen" })).error).toBeTruthy();
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("rejectApplications", () => {
+  it("rejects in one call, dedupes, and emails the ones that changed", async () => {
+    state.rpc.mockResolvedValue({ data: [APP], error: null });
+    const res = await rejectApplications({ applicationIds: [APP, APP_2, APP], category: "position_filled", reason: " Role closed " });
+    expect(res).toEqual({ rejected: 1 });
+    expect(state.rpc).toHaveBeenCalledWith(
+      "reject_applications",
+      expect.objectContaining({ p_applications: [APP, APP_2], p_category: "position_filled", p_reason: "Role closed", p_email: true }),
+    );
+    expect(notifyApplicationsRejected).toHaveBeenCalledWith([APP]);
+    expect(state.refresh).toHaveBeenCalled();
+  });
+
+  it("needs a reason", async () => {
+    const res = await rejectApplications({ applicationIds: [APP] });
+    expect(res.fieldErrors?.category).toBeDefined();
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it("caps a batch at 200", async () => {
+    const ids = Array.from({ length: 201 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+    expect((await rejectApplications({ applicationIds: ids, category: "other" })).fieldErrors?.applicationIds).toBeDefined();
+  });
+
+  it("is staff only", async () => {
+    asRole("interviewer");
+    expect(await rejectApplications({ applicationIds: [APP], category: "other" })).toEqual({ error: "You don't have permission to do that." });
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it("reports a database failure without emailing", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "XX000", message: "boom" } });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await rejectApplications({ applicationIds: [APP], category: "other" })).error).toMatch(/couldn't reject/);
+    expect(notifyApplicationsRejected).not.toHaveBeenCalled();
   });
 });
 

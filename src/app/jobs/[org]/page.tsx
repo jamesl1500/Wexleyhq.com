@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { accentHex } from "@/lib/dashboard/settings";
@@ -16,6 +17,7 @@ export async function generateMetadata({ params }: PageProps<"/jobs/[org]">): Pr
       org.branding.intro.slice(0, 160) ||
       `See open roles at ${org.name} and apply in seconds: upload your resume and we'll fill in the application for you.`,
     alternates: { canonical: `/jobs/${org.slug}` },
+    ...(org.branding.coverUrl ? { openGraph: { images: [org.branding.coverUrl] } } : {}),
   };
 }
 
@@ -57,7 +59,13 @@ async function Careers({ params }: { params: PageProps<"/jobs/[org]">["params"] 
   return (
     <div style={{ "--accent": accentHex(org.branding.accent) } as React.CSSProperties}>
       <section className="border-b border-stone-200 bg-white">
-        <div className="mx-auto max-w-6xl px-6 py-14 sm:py-16">
+        {org.branding.coverUrl && (
+          <div className="relative h-44 w-full overflow-hidden bg-stone-100 sm:h-64 lg:h-80">
+            <Image src={org.branding.coverUrl} alt="" fill priority sizes="100vw" className="animate-fade-in object-cover" />
+            <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1" style={{ backgroundColor: "var(--accent)" }} />
+          </div>
+        )}
+        <div className={org.branding.coverUrl ? "mx-auto max-w-6xl px-6 pt-10 pb-14 sm:pb-16" : "mx-auto max-w-6xl px-6 py-14 sm:py-16"}>
           <p className="animate-fade-up font-mono text-xs tracking-[0.16em] text-(--accent) uppercase">Careers</p>
           <h1 className="mt-2 animate-fade-up text-4xl font-semibold tracking-tight text-balance text-stone-950 [animation-delay:40ms] sm:text-5xl">
             Join {org.name}
@@ -104,13 +112,13 @@ function CareersSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading open roles">
       <div className="border-b border-stone-200 bg-white">
-        <div className="mx-auto max-w-4xl animate-pulse px-6 py-14 sm:py-16">
+        <div className="mx-auto max-w-6xl animate-pulse px-6 py-14 sm:py-16">
           <div className="h-4 w-16 rounded bg-stone-200" />
           <div className="mt-4 h-11 w-2/3 rounded bg-stone-200" />
           <div className="mt-6 h-5 w-full max-w-xl rounded bg-stone-100" />
         </div>
       </div>
-      <div className="mx-auto max-w-4xl animate-pulse px-6 py-10">
+      <div className="mx-auto max-w-6xl animate-pulse px-6 py-10">
         <div className="h-11 rounded-lg bg-stone-200" />
         <div className="mt-8 h-64 rounded-xl bg-white ring-1 ring-stone-200" />
       </div>

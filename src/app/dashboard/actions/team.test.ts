@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryMock, redirectOf } from "../../../../test/mocks";
 import { ORG_A, ORG_B, OTHER, USER, asRole, mocks, resetState, state } from "../../../../test/dashboard";
+import { DEFAULT_REJECTION_MESSAGE } from "@/lib/dashboard/rejection";
 
 vi.mock("@/lib/auth/session", () => mocks.session());
 vi.mock("next/headers", () => mocks.headers());
@@ -158,14 +159,15 @@ describe("workspace", () => {
       defaultInterviewMinutes: "60",
     };
     expect(await updateWorkspaceSettings(input)).toEqual({ saved: true });
-    expect(state.db.calls[0].ops).toEqual([
+    expect(state.db.calls[0].ops[0]).toEqual(["select", ["branding"]]);
+    expect(state.db.calls[1].ops).toEqual([
       [
         "update",
         [
           {
             name: "Harbor Labs",
-            branding: { accent: "teal", intro: "We build boats.", website: "https://harbor.dev/" },
-            settings: { show_salary: false, default_interview_minutes: 60 },
+            branding: { accent: "teal", intro: "We build boats.", website: "https://harbor.dev/", logo_path: null, cover_path: null },
+            settings: { show_salary: false, default_interview_minutes: 60, rejection_message: null },
           },
         ],
       ],
@@ -175,6 +177,29 @@ describe("workspace", () => {
 
     asRole("recruiter");
     expect(await updateWorkspaceSettings({ ...input, name: "Pwned" })).toEqual({ error: "You don't have permission to do that." });
+  });
+
+  it("stores a custom rejection email, and nothing when it matches the default", async () => {
+    const base = { name: "Harbor", website: "", intro: "", accent: "teal", showSalary: true, defaultInterviewMinutes: "45" };
+    state.db = createQueryMock({ organizations: { data: [{ id: ORG_A }] } });
+    await updateWorkspaceSettings({ ...base, rejectionMessage: "  Thanks, {first_name}.  " });
+    const saved = (state.db.calls[1].ops[0][1] as { settings: Record<string, unknown> }[])[0].settings;
+    expect(saved.rejection_message).toBe("Thanks, {first_name}.");
+
+    state.db = createQueryMock({ organizations: { data: [{ id: ORG_A }] } });
+    await updateWorkspaceSettings({ ...base, rejectionMessage: DEFAULT_REJECTION_MESSAGE });
+    const reset = (state.db.calls[1].ops[0][1] as { settings: Record<string, unknown> }[])[0].settings;
+    expect(reset.rejection_message).toBeNull();
+  });
+
+  it("keeps the logo and cover photo when saving the rest", async () => {
+    const org = ORG_A;
+    asRole("owner");
+    const logo = `${org}/logo-0b6f1a2c-3d4e-4f50-8a61-7b8c9d0e1f2a.png`;
+    state.db = createQueryMock({ organizations: { data: { id: org, branding: { accent: "teal", logo_path: logo } } } });
+    await updateWorkspaceSettings({ name: "Harbor", website: "", intro: "", accent: "blue", showSalary: true, defaultInterviewMinutes: "45" });
+    const branding = (state.db.calls[1].ops[0][1] as { branding: Record<string, unknown> }[])[0].branding;
+    expect(branding).toMatchObject({ accent: "blue", logo_path: logo, cover_path: null });
   });
 
   it("rejects unsafe links and unknown settings", async () => {

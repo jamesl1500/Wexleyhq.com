@@ -8,7 +8,7 @@ import { EmptyState, JobStatusBadge, PageHeader, Skeleton, buttonClass } from "@
 import { requireRole } from "@/lib/dashboard/context";
 import { plural } from "@/lib/dashboard/format";
 import { canManageJobs, canMoveCandidates, isAdmin } from "@/lib/dashboard/permissions";
-import { BOARD_LIMIT, getBoard } from "@/lib/dashboard/queries";
+import { BOARD_LIMIT, getBoard, getOrgSettings } from "@/lib/dashboard/queries";
 import { Board } from "./board";
 import { JobStatusActions } from "./job-status";
 
@@ -32,7 +32,7 @@ async function JobBoard({
   const [{ jobId }, query] = await Promise.all([params, searchParams]);
   if (!z.uuid().safeParse(jobId).success) notFound();
   const { org } = await requireRole("staff", `/dashboard/jobs/${jobId}`);
-  const board = await getBoard(org.orgId, jobId);
+  const [board, settings] = await Promise.all([getBoard(org.orgId, jobId), getOrgSettings(org.orgId)]);
   if (!board) notFound();
 
   const { job, stages, applications, truncated } = board;
@@ -88,7 +88,13 @@ async function JobBoard({
           }
         />
       ) : (
-        <Board stages={stages} applications={applications} canMove={canMoveCandidates(org.role)} now={new Date().toISOString()} />
+        <Board
+          stages={stages}
+          applications={applications}
+          canMove={canMoveCandidates(org.role)}
+          now={new Date().toISOString()}
+          rejectPreview={settings ? { message: settings.settings.rejectionMessage, company: settings.name, jobTitle: job.title } : null}
+        />
       )}
 
       {isAdmin(org.role) && (
