@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { legal, legalLinks } from "@/lib/marketing/legal";
 import { footerNav, site } from "@/lib/marketing/site";
 import { Container } from "./ui";
 import { Logo } from "./logo";
@@ -36,6 +37,15 @@ export function Footer() {
       </Container>
       <Container className="flex flex-col gap-2 border-t border-stone-100 py-6 text-sm text-stone-500 sm:flex-row sm:justify-between">
         <p>© {site.name}. All rights reserved.</p>
+        {legal.published && (
+          <nav aria-label="Legal" className="flex gap-5">
+            {legalLinks.map((link) => (
+              <Link key={link.href} href={link.href} className="transition hover:text-stone-950">
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+        )}
         <p>Resume parsing powered by Claude.</p>
       </Container>
     </footer>

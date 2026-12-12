@@ -1,12 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Alert, Field, SubmitButton } from "@/components/auth/form";
-import { Dialog } from "@/components/dashboard/dialog";
 import { useToast } from "@/components/dashboard/toast";
-import { buttonClass, selectClass } from "@/components/dashboard/ui";
+import { TypedConfirm } from "@/components/dashboard/typed-confirm";
+import { selectClass } from "@/components/dashboard/ui";
 import { cx } from "@/components/marketing/ui";
 import { HIRING_ROLES } from "@/lib/auth/onboarding";
 import { profileSettingsSchema, type ProfileSettingsInput } from "@/lib/dashboard/settings";
@@ -75,54 +75,15 @@ export function ProfileForm({ fullName, hiringRole, email }: { fullName: string;
 }
 
 export function LeaveWorkspace({ orgName }: { orgName: string }) {
-  const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const confirmed = typed.trim().toLowerCase() === orgName.trim().toLowerCase();
-
   return (
-    <>
-      <button type="button" className={cx(buttonClass.danger, "mt-4")} onClick={() => setOpen(true)}>
-        Leave workspace
-      </button>
-      <Dialog
-        open={open}
-        onClose={() => {
-          setOpen(false);
-          setTyped("");
-          setError(null);
-        }}
-        title={`Leave ${orgName}?`}
-        description="You'll lose access to its jobs, candidates and interviews. An admin can invite you back."
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!confirmed) return;
-            setError(null);
-            start(async () => {
-              const res = await leaveWorkspace();
-              if (res?.error) setError(res.error);
-            });
-          }}
-          className="space-y-4"
-        >
-          {error && <Alert>{error}</Alert>}
-          <Field
-            label={`Type “${orgName}” to confirm`}
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            autoComplete="off"
-            data-autofocus
-          />
-          <div className="flex justify-end">
-            <button type="submit" disabled={!confirmed || pending} className={cx(buttonClass.danger, "disabled:cursor-not-allowed disabled:opacity-50")}>
-              {pending ? "Leaving…" : "Leave workspace"}
-            </button>
-          </div>
-        </form>
-      </Dialog>
-    </>
+    <TypedConfirm
+      className="mt-4"
+      label="Leave workspace"
+      pendingLabel="Leaving…"
+      title={`Leave ${orgName}?`}
+      description="You'll lose access to its jobs, candidates and interviews. An admin can invite you back."
+      phrase={orgName}
+      action={() => leaveWorkspace()}
+    />
   );
 }

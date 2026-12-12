@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { Suspense } from "react";
-import { Card, Skeleton } from "@/components/dashboard/ui";
+import { Card, Skeleton, buttonClass } from "@/components/dashboard/ui";
+import { cx } from "@/components/marketing/ui";
 import { HIRING_ROLES } from "@/lib/auth/onboarding";
 import { getDashboardContext } from "@/lib/dashboard/context";
 import { ROLE_LABELS } from "@/lib/dashboard/permissions";
@@ -65,10 +67,26 @@ async function Profile() {
           <span className="font-medium text-stone-900">{ROLE_LABELS[org.role]}</span>
         </p>
         {org.role === "owner" ? (
-          <p className="mt-3 text-sm text-stone-500">Owners can&apos;t leave their workspace.</p>
+          <p className="mt-3 text-sm text-stone-500">
+            Owners can&apos;t leave their workspace, but you can{" "}
+            <Link href="/dashboard/settings/workspace#delete" className="font-medium text-brand-700 hover:underline">
+              delete it
+            </Link>
+            .
+          </p>
         ) : (
           <LeaveWorkspace orgName={org.orgName} />
         )}
+      </Card>
+
+      <Card className="animate-fade-up p-6 [animation-delay:180ms]">
+        <h2 className="text-sm font-semibold text-stone-950">Delete your account</h2>
+        <p className="mt-1 text-sm text-stone-600">
+          Removes your sign-in and profile from Wexley. Your notes and scorecards stay with the company, without your name.
+        </p>
+        <Link href="/account/delete" className={cx(buttonClass.danger, "mt-4")}>
+          Delete my account
+        </Link>
       </Card>
     </div>
   );

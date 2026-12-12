@@ -88,7 +88,11 @@ const faqs: Faq[] = [
   },
   {
     q: "What happens to resumes from abandoned applications?",
-    a: "A retention job for resumes that are uploaded but never submitted is part of our launch roadmap, so unused personal data isn't kept indefinitely.",
+    a: "A daily job deletes resumes that were uploaded more than 24 hours ago but never submitted, along with their files.",
+  },
+  {
+    q: "How is candidate data deleted?",
+    a: "Admins can erase a candidate, which removes their details, resume, answers, notes, interviews and emails. Owners can erase a whole workspace. Candidates can ask a company to delete their data from the candidate portal, and anyone can delete their own account.",
   },
 ];
 
