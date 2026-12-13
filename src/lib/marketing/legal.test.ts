@@ -7,6 +7,11 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+function strings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  return value && typeof value === "object" ? Object.values(value).flatMap(strings) : [];
+}
+
 describe.each([privacy, terms])("$title", (doc) => {
   it("has unique section anchors", () => {
     const ids = doc.sections.map((s) => s.id);
@@ -21,7 +26,8 @@ describe.each([privacy, terms])("$title", (doc) => {
 
   it("can't be published with a placeholder left in it or without a date", () => {
     if (!legal.published) return;
-    expect(JSON.stringify(doc)).not.toContain("[[");
+    // Checked string by string: JSON.stringify of a table's rows contains "[[" by itself.
+    expect(strings(doc).filter((text) => /\[\[|\]\]/.test(text))).toEqual([]);
     expect(legal.effectiveDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });

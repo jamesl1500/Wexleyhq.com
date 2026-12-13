@@ -28,20 +28,20 @@
   --radius-3xl: 10px;
 }
 
-/* Wexley brand: a deep forest green used for actions, highlights and data.
-   brand-600 on white is 5.5:1, so it carries button labels and links. */
+/* Wexley brand: cobalt, the logo's colour, used for actions, highlights and data.
+   brand-600 on white is 5.9:1, so it carries button labels and links. */
 @theme {
-  --color-brand-50: #effaf4;
-  --color-brand-100: #d8f3e3;
-  --color-brand-200: #b2e5c9;
-  --color-brand-300: #7fcfa6;
-  --color-brand-400: #48b27f;
-  --color-brand-500: #239563;
-  --color-brand-600: #14784d;
-  --color-brand-700: #11613f;
-  --color-brand-800: #114e34;
-  --color-brand-900: #10402c;
-  --color-brand-950: #062419;
+  --color-brand-50: #eef1ff;
+  --color-brand-100: #e0e6ff;
+  --color-brand-200: #c7d0fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #7b8cff;
+  --color-brand-500: #5469ff;
+  --color-brand-600: #2f4bff;
+  --color-brand-700: #2138e0;
+  --color-brand-800: #1c2eb4;
+  --color-brand-900: #1d2b8c;
+  --color-brand-950: #121a54;
 
   --animate-fade-up: fade-up 0.5s ease-out both;
   --animate-fade-in: fade-in 0.2s ease-out both;
