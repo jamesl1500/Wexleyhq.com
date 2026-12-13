@@ -12,7 +12,7 @@ import {
   cx,
 } from "@/components/marketing/ui";
 import { comparison, plans } from "@/lib/marketing/content/pricing";
-import { breadcrumbLd, faqLd, pageMetadata, softwareLd, type Faq } from "@/lib/marketing/seo";
+import { breadcrumbLd, faqLd, pageMetadata, planOffers, softwareLd, type Faq } from "@/lib/marketing/seo";
 
 export const metadata = pageMetadata({
   title: "Pricing: Free ATS for Your First Role, Simple Plans to Scale",
@@ -63,7 +63,7 @@ export default function PricingPage() {
         data={[
           breadcrumbLd(trail),
           faqLd(faqs),
-          softwareLd(plans.map((p) => ({ name: p.name, price: p.ldPrice, description: p.blurb }))),
+          softwareLd(plans.flatMap(planOffers)),
         ]}
       />
 
@@ -115,6 +115,12 @@ export default function PricingPage() {
                 >
                   {plan.cta.label}
                 </ButtonLink>
+                <Link
+                  href={`/pricing/${plan.id}`}
+                  className="mt-3 text-center text-sm font-medium text-brand-700 hover:text-brand-800"
+                >
+                  {plan.name} plan details
+                </Link>
                 <ul className="mt-8 space-y-3 text-sm">
                   {plan.features.map((f) => (
                     <li key={f} className="flex gap-3 text-stone-700">
