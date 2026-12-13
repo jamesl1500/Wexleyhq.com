@@ -10,16 +10,16 @@
  * everywhere else, and nothing links to them.
  */
 export const legal = {
-  published: false as boolean,
+  published: true as boolean,
   /** YYYY-MM-DD. The date this version takes effect. */
-  effectiveDate: null as string | null,
+  effectiveDate: "2026-12-12" as string | null,
   /** The registered company behind Wexley. */
-  entity: "[[legal entity name]]",
-  address: "[[postal address]]",
+  entity: "Foundry Frame LLC",
+  address: "228 Mariners Circle, H, Sheffield Lake, OH 44053",
   /** For example "the State of Delaware". */
-  governingLaw: "[[state or country]]",
+  governingLaw: "Ohio",
   /** For example "New Castle County, Delaware". */
-  courts: "[[county and state]]",
+  courts: "Lorain County, Ohio",
   contactEmail: "hello@wexleyhq.com",
 };
 
