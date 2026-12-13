@@ -12,7 +12,7 @@
 export const legal = {
   published: true as boolean,
   /** YYYY-MM-DD. The date this version takes effect. */
-  effectiveDate: null as string | null,
+  effectiveDate: "2026-12-12" as string | null,
   /** The registered company behind Wexley. */
   entity: "Foundry Frame LLC",
   address: "228 Mariners Circle, H, Sheffield Lake, OH 44053",
