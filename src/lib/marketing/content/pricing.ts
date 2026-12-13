@@ -1,6 +1,7 @@
 /**
  * Pricing tiers. Keep prices in step with the Stripe Prices and src/lib/billing/plans.ts.
- * `price` feeds both the page and the SoftwareApplication JSON-LD offers.
+ * `price` is what the pages show; `amounts` feeds the structured data. A test
+ * checks both against PLAN_PRICES.
  */
 
 export type Plan = {
@@ -10,8 +11,11 @@ export type Plan = {
   priceNote: string;
   /** Month-to-month price, shown under the annual one. */
   monthly?: string;
-  /** Numeric price for structured data; empty for custom pricing. */
-  ldPrice: string;
+  /** What is charged per month, and per year up front, in US dollars. Absent for custom pricing. */
+  amounts?: { month: number; year?: number };
+  /** Search title and description of the plan's own page. */
+  seoTitle: string;
+  seoDescription: string;
   blurb: string;
   cta: { label: string; href: string };
   highlighted?: boolean;
@@ -24,7 +28,10 @@ export const plans: Plan[] = [
     name: "Starter",
     price: "Free",
     priceNote: "forever, for one open role",
-    ldPrice: "0",
+    amounts: { month: 0 },
+    seoTitle: "Starter Plan: Free Applicant Tracking for One Open Role",
+    seoDescription:
+      "Wexley Starter is free for one open job, with a hosted careers page, resume autofill and up to 3 team members. No credit card required.",
     blurb: "For founders making their first hires.",
     cta: { label: "Start free", href: "/signup?plan=starter" },
     features: [
@@ -42,7 +49,10 @@ export const plans: Plan[] = [
     price: "$45",
     priceNote: "per month, billed annually",
     monthly: "or $60 billed monthly",
-    ldPrice: "45",
+    amounts: { month: 60, year: 540 },
+    seoTitle: "Essentials Plan: $45/month for Small Business Hiring",
+    seoDescription:
+      "Wexley Essentials is $45 a month billed annually ($540 a year) or $60 month to month: 5 open jobs, 10 team members and interview scorecards. 14-day free trial.",
     blurb: "For small businesses hiring for a few roles at a time.",
     cta: { label: "Start 14-day trial", href: "/signup?plan=essentials" },
     features: [
@@ -60,7 +70,10 @@ export const plans: Plan[] = [
     price: "$100",
     priceNote: "per month, billed annually",
     monthly: "or $120 billed monthly",
-    ldPrice: "100",
+    amounts: { month: 120, year: 1200 },
+    seoTitle: "Growth Plan: Unlimited Jobs and Seats from $100/month",
+    seoDescription:
+      "Wexley Growth is $100 a month billed annually ($1,200 a year) or $120 month to month, with unlimited jobs and team members and priority support. 14-day free trial.",
     blurb: "For teams hiring across several roles and departments.",
     cta: { label: "Start 14-day trial", href: "/signup?plan=growth" },
     highlighted: true,
@@ -79,7 +92,9 @@ export const plans: Plan[] = [
     name: "Enterprise",
     price: "Custom",
     priceNote: "annual agreement",
-    ldPrice: "",
+    seoTitle: "Enterprise Plan: Custom Pricing for High-Volume Hiring",
+    seoDescription:
+      "Wexley Enterprise is an annual agreement with volume-based pricing, a security review and data processing agreement, and a dedicated success manager.",
     blurb: "For high-volume and security-conscious organizations.",
     cta: { label: "Talk to sales", href: "/demo?plan=enterprise" },
     features: [

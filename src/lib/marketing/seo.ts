@@ -81,7 +81,58 @@ export function websiteLd(): JsonLdObject {
   };
 }
 
-export function softwareLd(offers?: { name: string; price: string; description: string }[]): JsonLdObject {
+type PricedPlan = {
+  id: string;
+  name: string;
+  blurb: string;
+  amounts?: { month: number; year?: number };
+};
+
+/** One offer per way of paying, each saying what period its price covers. */
+export function planOffers(plan: PricedPlan): JsonLdObject[] {
+  if (!plan.amounts) return [];
+  const url = absoluteUrl(`/pricing/${plan.id}`);
+  const offer = (name: string, price: number, unitCode: "MON" | "ANN"): JsonLdObject => ({
+    "@type": "Offer",
+    name,
+    url,
+    price: price.toFixed(2),
+    priceCurrency: "USD",
+    availability: "https://schema.org/InStock",
+    priceSpecification: {
+      "@type": "UnitPriceSpecification",
+      price: price.toFixed(2),
+      priceCurrency: "USD",
+      referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode },
+    },
+  });
+  const { month, year } = plan.amounts;
+  if (year === undefined) return [offer(month === 0 ? `${plan.name}, free` : `${plan.name}, monthly`, month, "MON")];
+  return [offer(`${plan.name}, billed monthly`, month, "MON"), offer(`${plan.name}, billed annually`, year, "ANN")];
+}
+
+/**
+ * A plan as a schema.org Product. Null for custom pricing: Google rejects a
+ * Product with no offer, review or rating, and we have no price to give.
+ */
+export function productLd(plan: PricedPlan): JsonLdObject | null {
+  const offers = planOffers(plan);
+  if (offers.length === 0) return null;
+  const url = absoluteUrl(`/pricing/${plan.id}`);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "@id": `${url}#product`,
+    name: `${site.name} ${plan.name}`,
+    description: plan.blurb,
+    url,
+    image: absoluteUrl("/logos/wexley-mark-color-1024.png"),
+    brand: { "@type": "Brand", name: site.name },
+    offers,
+  };
+}
+
+export function softwareLd(offers?: JsonLdObject[]): JsonLdObject {
   return {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
@@ -92,16 +143,7 @@ export function softwareLd(offers?: { name: string; price: string; description: 
     operatingSystem: "Web",
     description: site.description,
     publisher: { "@id": `${site.url}/#organization` },
-    ...(offers
-      ? {
-          offers: offers.map((o) => ({
-            "@type": "Offer",
-            name: o.name,
-            description: o.description,
-            ...(o.price ? { price: o.price, priceCurrency: "USD" } : {}),
-          })),
-        }
-      : {}),
+    ...(offers ? { offers } : {}),
   };
 }
 
