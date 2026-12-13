@@ -124,7 +124,7 @@ export const privacy: LegalDocument = {
       title: "Where it's kept",
       blocks: [
         p(
-          "Our database and files are stored in the United States. If you're elsewhere, your data is transferred there. For data from the European Economic Area, the United Kingdom or Switzerland, we rely on [[transfer mechanism, for example Standard Contractual Clauses]].",
+          "Our database and files are stored in the United States. If you're elsewhere, your data is transferred there. For data from the European Economic Area, the United Kingdom or Switzerland, we rely on Standard Contractual Clauses.",
         ),
       ],
     },
@@ -138,10 +138,10 @@ export const privacy: LegalDocument = {
           ["A resume you uploaded without sending the application", "24 hours, then deleted by a daily job"],
           ["Your account and profile", "Until you delete them"],
           ["Emails we sent", "Contents for 30 days, and a record that they were sent for a year"],
-          ["Demo requests", "[[retention period, for example 24 months]], or until you ask us to delete them"],
-          ["Billing records", "[[retention period, for example 7 years]], as tax law requires"],
+          ["Demo requests", "24 months, or until you ask us to delete them"],
+          ["Billing records", "7 years, as tax law requires"],
           ["Scrambled IP addresses", "About two days"],
-          ["Backups", "Deleted data can stay in backups for up to [[backup retention period]]"],
+          ["Backups", "Deleted data can stay in backups for up to 30 days"],
         ),
         p("A company may be required by law to keep hiring records for a time, so it may not be able to delete your application right away."),
       ],
@@ -196,7 +196,7 @@ export const privacy: LegalDocument = {
     {
       id: "children",
       title: "Children",
-      blocks: [p("Wexley isn't for anyone under [[16]]. If you think a child has sent us data, write to us and we'll delete it.")],
+      blocks: [p("Wexley isn't for anyone under 18 years old. If you think a child has sent us data, write to us and we'll delete it.")],
     },
     {
       id: "changes",
