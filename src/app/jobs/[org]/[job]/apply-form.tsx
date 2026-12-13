@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useForm, useWatch, type FieldErrors, type FieldPath, type Resolver } from "react-hook-form";
+import { track } from "@/lib/analytics";
 import { cx } from "@/components/marketing/ui";
 import { createClient } from "@/lib/supabase/client";
 import type { JobQuestion, StandardField } from "@/lib/jobs/form-schema";
@@ -196,6 +197,13 @@ function ApplyFormInner({
   const [submittedAs, setSubmittedAs] = useState<string | null>(null);
   const [restored, setRestored] = useState(draft !== null);
 
+  const started = useRef(false);
+  function markStarted() {
+    if (started.current) return;
+    started.current = true;
+    track("apply_start", { job_id: jobId });
+  }
+
   const busy = resume.status === "uploading" || resume.status === "reading";
   // Bot check for starting an upload and for submitting. Invisible unless Cloudflare needs a click.
   const turnstile = useTurnstile("apply");
@@ -251,6 +259,7 @@ function ApplyFormInner({
         .uploadToSignedUrl(upload.path, upload.token, file, { contentType: file.type });
       if (error) throw new Error("Upload failed. Please try again.");
       setResumeId(upload.resumeId);
+      track("resume_upload", { job_id: jobId });
 
       setResume({ status: "reading", fileName: file.name });
       try {
@@ -313,6 +322,7 @@ function ApplyFormInner({
     try {
       await postJson("/api/apply/submit", payload, turnstileHeaders(await turnstile.getToken()));
       clearDraft(jobId);
+      track("application_submit", { job_id: jobId });
       setSubmittedAs(data.fields.email.trim());
     } catch (err) {
       const details = err instanceof RequestError ? err.details : undefined;
@@ -361,7 +371,7 @@ function ApplyFormInner({
   const showSummary = submitCount > 0 && (errorList.length > 0 || formError);
 
   return (
-    <form onSubmit={handleSubmit(onValid)} className="mt-6 space-y-8" noValidate>
+    <form onSubmit={handleSubmit(onValid)} onFocus={markStarted} className="mt-6 space-y-8" noValidate>
       {restored && (
         <div className="flex animate-fade-in flex-wrap items-center justify-between gap-3 rounded-lg bg-stone-100 px-4 py-3 text-sm text-stone-700">
           <span>We restored the answers you started earlier on this device.</span>

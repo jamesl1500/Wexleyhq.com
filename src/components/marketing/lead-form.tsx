@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { track } from "@/lib/analytics";
 import { readAttribution } from "@/lib/marketing/attribution";
 import { COMPANY_SIZES, HIRING_VOLUMES } from "@/lib/marketing/lead-options";
 import type { LeadRequest } from "@/lib/marketing/leads";
@@ -15,12 +16,6 @@ const PLAN_LABELS: Record<string, string> = {
   growth: "Growth",
   enterprise: "Enterprise",
 };
-
-declare global {
-  interface Window {
-    dataLayer?: Record<string, unknown>[];
-  }
-}
 
 const noop = () => () => {};
 function usePlanParam() {
@@ -75,7 +70,7 @@ export function LeadForm({ kind }: { kind: Kind }) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "Something went wrong. Please try again.");
       }
-      window.dataLayer?.push({ event: "generate_lead", lead_kind: kind, plan: plan ?? undefined });
+      track("generate_lead", { lead_kind: kind, plan: plan ?? undefined });
       router.push("/demo/thanks");
     } catch (err) {
       setStatus("error");

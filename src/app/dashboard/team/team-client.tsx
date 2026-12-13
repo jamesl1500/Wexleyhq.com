@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { track } from "@/lib/analytics";
 import { Alert, inputClass } from "@/components/auth/form";
 import { buttonClass, selectClass } from "@/components/dashboard/ui";
 import { cx } from "@/components/marketing/ui";
@@ -138,6 +139,7 @@ export function InviteForm({ allowInterviewer = true }: { allowInterviewer?: boo
     if (applyServerErrors(res.fieldErrors, setError)) return;
     if (res.error) setFormError(res.error);
     else if (res.invite) {
+      track("team_invited", { count: 1, role: values.role });
       setCreated({ email: res.invite.email, url: res.invite.url });
       reset({ email: "", role: values.role });
     }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Alert } from "@/components/auth/form";
 import { useToast } from "@/components/dashboard/toast";
 import { cx } from "@/components/marketing/ui";
+import { track } from "@/lib/analytics";
 import type { BillingInterval, DisplayPrice, PaidPlanId } from "@/lib/billing/plans";
 import { changePlan, openBillingPortal, refreshBilling, startCheckout } from "../../actions/billing";
 
@@ -20,6 +21,7 @@ export function CheckoutReturn({ outcome }: { outcome: "success" | "cancelled" }
     if (outcome === "cancelled") {
       toast.show({ message: "Checkout cancelled. Nothing was charged." });
     } else {
+      track("checkout_complete");
       void refreshBilling().then((res) => {
         toast.show({ message: res.error ? "Payment received. Your plan will update in a moment." : "Your plan is updated 🎉" });
       });
@@ -115,6 +117,7 @@ export function PlanPicker({
     start(async () => {
       setError(null);
       setBusy(plan);
+      if (!subscribed) track("begin_checkout", { plan, interval });
       const res = subscribed ? await changePlan() : await startCheckout(plan, interval);
       if (res?.error) setError(res.error);
       setBusy(null);
