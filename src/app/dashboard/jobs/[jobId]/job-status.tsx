@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { buttonClass } from "@/components/dashboard/ui";
+import { track } from "@/lib/analytics";
 import type { JobStatus } from "@/lib/dashboard/schemas";
 import { setJobStatus } from "../../actions/jobs";
 
@@ -38,6 +39,7 @@ export function JobStatusActions({ jobId, status }: { jobId: string; status: Job
             startTransition(async () => {
               const res = await setJobStatus({ jobId, status: t.to });
               if (res.error) setError(res.error);
+              else if (status === "draft" && t.to === "open") track("job_published", { job_id: jobId });
             });
           }}
         >

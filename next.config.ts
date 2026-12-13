@@ -15,7 +15,10 @@ const nextConfig: NextConfig = {
       ? [{ protocol: "https", hostname: supabaseHost, pathname: "/storage/v1/object/public/org-branding/**" }]
       : [],
   },
-  /* config options here */
+  env: {
+    // Analytics runs on the live site only. Set NEXT_PUBLIC_GA_ID to try it elsewhere.
+    NEXT_PUBLIC_GA_ID: process.env.NEXT_PUBLIC_GA_ID ?? (process.env.VERCEL_ENV === "production" ? "G-0RQNMDK700" : ""),
+  },
   cacheComponents: true,
   partialPrefetching: true,
   async redirects() {

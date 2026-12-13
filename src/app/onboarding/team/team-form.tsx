@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { Alert, SubmitButton, inputClass } from "@/components/auth/form";
 import { ButtonLink, cx } from "@/components/marketing/ui";
+import { track } from "@/lib/analytics";
 import { INVITE_ROLES } from "@/lib/auth/onboarding";
 import { UPGRADE_NOTE } from "@/lib/billing/plans";
 import { inviteSchema, type InviteInput } from "@/lib/auth/schemas";
@@ -36,7 +37,10 @@ export function TeamForm({ allowInterviewer = true }: { allowInterviewer?: boole
     const res = await inviteTeam(values);
     if (!res || applyServerErrors(res.fieldErrors, setError)) return;
     if (res.error) setFormError(res.error);
-    else if (res.invites) setInvites(res.invites);
+    else if (res.invites) {
+      track("team_invited", { count: res.invites.length });
+      setInvites(res.invites);
+    }
   });
 
   if (invites?.length) return <InviteLinks invites={invites} />;
