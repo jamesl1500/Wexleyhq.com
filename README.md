@@ -259,6 +259,24 @@ The text is in `src/lib/marketing/content/privacy.ts` and `terms.ts`, and the se
 
 The privacy policy describes what the code does. Change it when you change what's collected, who receives it or how long it's kept.
 
+## Analytics
+
+Google Analytics 4 (`G-0RQNMDK700`) runs on the live site only. To try it locally, set `NEXT_PUBLIC_GA_ID`.
+
+The tag reports page addresses and titles, so it only runs on the pages listed in `src/lib/analytics.ts`: the website, careers pages, sign-up and a few conversion screens. It stops for the rest of a visit after an address with a token, email or search text. Add a page there only if its address, title and links show no personal data.
+
+| Event | When |
+| --- | --- |
+| `cta_click` | A sign-up or demo link is clicked |
+| `contact_click` | An email link is clicked |
+| `generate_lead` | A demo request is sent |
+| `sign_up` | A confirmation email is sent to a new account |
+| `workspace_created`, `team_invited`, `job_published` | Setup steps |
+| `begin_checkout`, `checkout_complete` | Choosing a paid plan, and returning from Stripe |
+| `apply_start`, `resume_upload`, `application_submit` | The application form |
+
+To count them as conversions, mark them as key events in Google Analytics (Admin → Events).
+
 ## Before launch
 
 - Get the privacy policy and terms approved, then publish them

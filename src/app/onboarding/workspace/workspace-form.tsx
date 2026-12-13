@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { track } from "@/lib/analytics";
 import { Alert, Field, SubmitButton, inputClass } from "@/components/auth/form";
 import { cx } from "@/components/marketing/ui";
 import { slugProblem, slugify } from "@/lib/auth/onboarding";
@@ -76,7 +77,11 @@ export function WorkspaceForm({ host }: { host: string }) {
       setError("slug", { type: "server", message: takenMessage ?? "That address is taken." }, { shouldFocus: true });
       return;
     }
-    const res = await createWorkspace(values);
+    const res = await createWorkspace(values).catch((error: unknown) => {
+      // Success is a redirect to the next step, which rejects the action's promise.
+      if (String((error as { digest?: string })?.digest).includes("/onboarding/team")) track("workspace_created");
+      throw error;
+    });
     if (!res || applyServerErrors(res.fieldErrors, setError)) return;
     if (res.error) setFormError(res.error);
   });

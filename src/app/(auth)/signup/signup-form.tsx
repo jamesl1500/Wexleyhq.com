@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Alert, Field, PasswordField, SubmitButton } from "@/components/auth/form";
+import { track } from "@/lib/analytics";
 import { signUpSchema, type SignUpInput } from "@/lib/auth/schemas";
 import { readSearchParam, useSearchParam } from "@/lib/hooks/use-search-param";
 import { applyServerErrors } from "@/lib/hooks/use-server-errors";
@@ -41,7 +42,10 @@ export function SignupForm() {
     const res = await signUp(values, { next: readSearchParam("next"), plan: readSearchParam("plan") });
     if (!res || applyServerErrors(res.fieldErrors, setError)) return;
     if (res.error) setFormError(res.error);
-    else if (res.sentTo) setSentTo(res.sentTo);
+    else if (res.sentTo) {
+      track("sign_up", { method: "email", plan: readSearchParam("plan") ?? undefined });
+      setSentTo(res.sentTo);
+    }
   });
 
   if (sentTo) return <ConfirmEmail email={sentTo} onBack={() => setSentTo(null)} />;

@@ -61,7 +61,9 @@ export const privacy: LegalDocument = {
           "Signals from your browser, read by Cloudflare Turnstile to tell people from bots when you apply or ask for a demo.",
           "Server logs kept by our hosting providers, which include IP addresses and pages requested.",
         ),
-        p("We don't use analytics or advertising trackers."),
+        p(
+          "On our website, sign-up, company careers pages and a few account screens, we use Google Analytics to count visits and steps such as creating an account or sending an application. Google receives the page address and title, the site that sent you, what you click, details of your browser and device, and your rough location. We don't send it your name, email address or anything you type, and we don't use it for advertising. It doesn't run on candidate records, the candidate portal or invitation links.",
+        ),
       ],
     },
     {
@@ -107,6 +109,7 @@ export const privacy: LegalDocument = {
           ["Provider", "What it does", "What it handles"],
           ["Supabase", "Database, sign-in and file storage", "Everything stored in Wexley, including resumes"],
           ["Vercel", "Hosts the website and app", "Data passing through, and server logs"],
+          ["Google", "Website analytics", "Pages visited, clicks, browser and device details"],
           ["Anthropic", "Reads resumes to fill in forms", "Resumes and the questions a resume could answer"],
           ["Resend", "Sends email", "Email addresses and message contents"],
           ["Stripe", "Takes payments", "Billing contact, card and payment details of paying companies"],
@@ -169,11 +172,12 @@ export const privacy: LegalDocument = {
       id: "cookies",
       title: "Cookies and browser storage",
       blocks: [
-        p("We only use what the site needs, plus one record of how you first found us."),
+        p("We use what the site needs, one record of how you first found us, and Google Analytics to measure how the site is used."),
         table(
           ["What", "Why", "How long"],
           ["Sign-in cookies", "Keep you signed in", "Until you sign out or your session ends"],
           ["“wexley_org” cookie", "Remembers which workspace you're in", "One year"],
+          ["Google Analytics cookies (“_ga”)", "Count visits and tell returning visitors apart", "Up to two years"],
           ["Cloudflare Turnstile", "Tells people from bots on forms", "Set by Cloudflare while you use the form"],
           ["Application draft (browser storage)", "Saves what you've typed, never your resume, if you leave a form unfinished", "Seven days"],
           ["“wexley:attribution” (browser storage)", "The link that first brought you to our website. Sent to us only if you ask for a demo.", "Until you clear your browser's storage"],
