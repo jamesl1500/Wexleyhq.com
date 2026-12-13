@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { cacheLife } from "next/cache";
 import { features } from "@/lib/marketing/content/features";
 import { guides } from "@/lib/marketing/content/guides";
+import { plans } from "@/lib/marketing/content/pricing";
 import { solutions } from "@/lib/marketing/content/solutions";
 import { legal, legalLinks } from "@/lib/marketing/legal";
 import { absoluteUrl } from "@/lib/marketing/site";
@@ -52,6 +53,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...features.map((f) => page(`/product/${f.slug}`, 0.9)),
     ...solutions.map((s) => page(`/solutions/${s.slug}`, 0.8)),
     page("/pricing", 0.9),
+    ...plans.map((p) => page(`/pricing/${p.id}`, 0.8)),
     page("/demo", 0.8),
     page("/signup", 0.8),
     page("/security", 0.6),
