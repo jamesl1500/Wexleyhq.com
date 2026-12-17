@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { jsonError, readJson } from "@/lib/apply/http";
 import { guardPublicRequest } from "@/lib/security/guard";
+import { notifyNewLead } from "@/lib/email/notify";
 import { leadRequest } from "@/lib/marketing/leads";
 
 /**
@@ -9,7 +10,7 @@ import { leadRequest } from "@/lib/marketing/leads";
  * with the UTM and referrer attribution the browser collected on landing.
  *
  * Rate-limited and bot-checked.
- * TODO: notify sales (Slack/CRM) from a background job.
+ * Demo requests are emailed to sales through the outbox.
  */
 export async function POST(request: Request) {
   const blocked = await guardPublicRequest(request, "leads", { human: true });
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
   // Bots fill every field; pretend it worked so they don't retry.
   if (lead.website) return NextResponse.json({ ok: true });
 
-  const { error } = await createAdminClient()
+  const { data: saved, error } = await createAdminClient()
     .from("marketing_leads")
     .insert({
       kind: lead.kind,
@@ -43,11 +44,30 @@ export async function POST(request: Request) {
       referrer: lead.referrer,
       landing_path: lead.landingPath,
       source_path: lead.sourcePath,
-    });
+    })
+    .select("id")
+    .single();
 
-  if (error) {
+  if (error || !saved) {
     console.error("lead insert failed", error);
     return jsonError(500, "We couldn't save your details. Please try again or email us.");
+  }
+
+  if (lead.kind === "demo") {
+    await notifyNewLead({
+      id: saved.id,
+      fullName: lead.fullName,
+      email: lead.email.toLowerCase(),
+      company: lead.company,
+      jobTitle: lead.jobTitle,
+      companySize: lead.companySize,
+      hiringVolume: lead.hiringVolume,
+      currentAts: lead.currentAts,
+      plan: lead.plan,
+      message: lead.message,
+      utm: lead.utm ?? null,
+      referrer: lead.referrer,
+    });
   }
 
   return NextResponse.json({ ok: true });

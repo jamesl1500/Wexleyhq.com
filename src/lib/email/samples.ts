@@ -9,6 +9,7 @@ import {
   interviewResponse,
   interviewScheduled,
   newApplication,
+  newLead,
   teamInvite,
   type InterviewEmailData,
   type RenderedEmail,
@@ -153,6 +154,22 @@ export const EMAIL_SAMPLES: Record<string, { label: string; render: () => Render
         orgName: "Northwind Labs",
         accent: "#4f46e5",
         applicationUrl: `${site.url}/dashboard/applications/sample`,
+      }),
+  },
+  new_lead: {
+    label: "Sales: new demo request",
+    render: () =>
+      newLead({
+        fullName: "Ada Lovelace",
+        email: "ada@northwind.example",
+        company: "Northwind Labs",
+        jobTitle: "Head of People",
+        companySize: "51-200",
+        hiringVolume: "10-30 hires a year",
+        currentAts: "Spreadsheets",
+        plan: "growth",
+        message: "We'd like to see how the resume autofill works.",
+        source: "google / cpc / spring",
       }),
   },
   team_invite: {
