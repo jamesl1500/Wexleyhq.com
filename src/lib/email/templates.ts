@@ -480,6 +480,58 @@ export function deletionRequested(d: DeletionRequestedData): RenderedEmail {
   };
 }
 
+export type NewLeadData = {
+  fullName: string | null;
+  email: string;
+  company: string | null;
+  jobTitle: string | null;
+  companySize: string | null;
+  hiringVolume: string | null;
+  currentAts: string | null;
+  plan: string | null;
+  message: string | null;
+  source: string | null;
+};
+
+/** Tells sales a visitor asked for a demo. */
+export function newLead(d: NewLeadData): RenderedEmail {
+  const who = d.fullName || d.email;
+  const rows: [string, string | null][] = [
+    ["Name", d.fullName],
+    ["Email", d.email],
+    ["Company", d.company],
+    ["Role", d.jobTitle],
+    ["Company size", d.companySize],
+    ["Hiring volume", d.hiringVolume],
+    ["Current ATS", d.currentAts],
+    ["Plan", d.plan],
+    ["Came from", d.source],
+  ];
+  const filled = rows.filter((r): r is [string, string] => !!r[1]);
+  return {
+    subject: subject(`New demo request: ${who}${d.company ? ` (${d.company})` : ""}`),
+    html: layout({
+      preheader: `${who} asked for a demo.`,
+      brand: "Wexley",
+      footer: "You're getting this because new demo requests go to sales.",
+      body: [
+        heading("New demo request"),
+        details(filled.map(([label, value]) => [label, esc(value)])),
+        d.message ? para(`<strong>Message</strong><br>${esc(d.message).replace(/\r?\n/g, "<br>")}`) : "",
+        para("Reply to this email to answer them directly.", { muted: true, small: true }),
+      ].join(""),
+    }),
+    text: plain([
+      "New demo request",
+      "",
+      ...filled.map(([label, value]) => `${label}: ${value}`),
+      ...(d.message ? ["", "Message:", d.message] : []),
+      "",
+      "Reply to this email to answer them directly.",
+    ]),
+  };
+}
+
 export type ApplicationRejectedData = {
   candidateName: string;
   orgName: string;

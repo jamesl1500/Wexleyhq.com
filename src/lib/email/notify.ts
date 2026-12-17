@@ -18,6 +18,7 @@ import {
   interviewScheduled,
   interviewSlotsOffered,
   newApplication,
+  newLead,
   teamInvite,
   type InterviewEmailData,
 } from "./templates";
@@ -550,6 +551,46 @@ export function notifyDeletionRequested(applicationId: string): Promise<void> {
         idempotencyKey: `candidate.deletion_requested:${app.id}:${member.id}`,
       })),
     );
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Sales
+// ---------------------------------------------------------------------------
+
+/** Where new demo requests go unless LEAD_NOTIFY_EMAIL says otherwise. */
+const DEFAULT_LEAD_RECIPIENT = "jlatten@foundryframe.com";
+
+export type LeadNotice = {
+  id: string;
+  fullName: string | null;
+  email: string;
+  company: string | null;
+  jobTitle: string | null;
+  companySize: string | null;
+  hiringVolume: string | null;
+  currentAts: string | null;
+  plan: string | null;
+  message: string | null;
+  utm: { source?: string | null; medium?: string | null; campaign?: string | null } | null;
+  referrer: string | null;
+};
+
+/** Tell sales a visitor asked for a demo. Replies go straight to the lead. */
+export function notifyNewLead(lead: LeadNotice): Promise<void> {
+  return safely("new lead", async () => {
+    const to = process.env.LEAD_NOTIFY_EMAIL?.trim() || DEFAULT_LEAD_RECIPIENT;
+    const source = [lead.utm?.source, lead.utm?.medium, lead.utm?.campaign].filter(Boolean).join(" / ") || lead.referrer;
+    await queueEmails([
+      {
+        orgId: null,
+        template: "new_lead",
+        to,
+        replyTo: lead.email,
+        email: newLead({ ...lead, source: source || null }),
+        idempotencyKey: `lead.new:${lead.id}`,
+      },
+    ]);
   });
 }
 

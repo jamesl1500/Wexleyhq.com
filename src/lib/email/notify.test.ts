@@ -15,7 +15,7 @@ vi.mock("./outbox", () => ({
   },
 }));
 
-const { notifyApplicationSubmitted, notifyApplicationWithdrawn, notifyApplicationsRejected, notifyDeletionRequested, notifySlotsOffered, notifyInterviewCancelled, notifyInterviewResponse, sendInviteEmails } =
+const { notifyApplicationSubmitted, notifyApplicationWithdrawn, notifyApplicationsRejected, notifyDeletionRequested, notifySlotsOffered, notifyInterviewCancelled, notifyInterviewResponse, notifyNewLead, sendInviteEmails } =
   await import("./notify");
 
 function setDb(tables: Parameters<typeof createQueryMock>[0]) {
@@ -305,5 +305,41 @@ describe("notifySlotsOffered", () => {
     setDb({ interviews: { data: { id: "iv1", slot_options: ["2026-12-15T19:00:00Z"], scheduled_at: "2026-12-15T19:00:00Z" } } });
     await notifySlotsOffered("iv1", { timeZone: "UTC", schedulerId: "creator" });
     expect(h.queued).toHaveLength(0);
+  });
+});
+
+describe("notifyNewLead", () => {
+  const lead = {
+    id: "lead1",
+    fullName: "Ada Lovelace",
+    email: "Ada@Northwind.example",
+    company: "Northwind",
+    jobTitle: null,
+    companySize: null,
+    hiringVolume: null,
+    currentAts: null,
+    plan: "growth",
+    message: "Hi <b>there</b>",
+    utm: { source: "google", medium: "cpc", campaign: null },
+    referrer: null,
+  };
+
+  it("emails sales, with replies going to the lead", async () => {
+    await notifyNewLead(lead);
+    expect(h.queued).toHaveLength(1);
+    const [email] = h.queued;
+    expect(email.to).toBe("jlatten@foundryframe.com");
+    expect(email.replyTo).toBe("Ada@Northwind.example");
+    expect(email.idempotencyKey).toBe("lead.new:lead1");
+    expect(email.email.subject).toBe("New demo request: Ada Lovelace (Northwind)");
+    expect(email.email.text).toContain("Came from: google / cpc");
+    expect(email.email.html).not.toContain("<b>there</b>");
+  });
+
+  it("sends to LEAD_NOTIFY_EMAIL when it is set", async () => {
+    vi.stubEnv("LEAD_NOTIFY_EMAIL", "sales@wexleyhq.com");
+    await notifyNewLead(lead);
+    vi.unstubAllEnvs();
+    expect(h.queued[0].to).toBe("sales@wexleyhq.com");
   });
 });
