@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import mammoth from "mammoth";
 import type { JobQuestion } from "@/lib/jobs/form-schema";
-import { buildExtractionSchema, type ExtractionResult } from "./schema";
+import { buildExtractionSchema, fromWire, type ExtractionResult } from "./schema";
 
 export const RESUME_PARSE_MODEL = "claude-haiku-5-5";
 
@@ -101,7 +101,7 @@ export async function parseResume({ file, mimeType, questions }: ParseInput): Pr
   }
 
   return {
-    result: message.parsed_output as ExtractionResult,
+    result: fromWire(message.parsed_output),
     rawText,
     model: RESUME_PARSE_MODEL,
   };
