@@ -39,9 +39,13 @@ export function slugify(name: string): string {
     .replace(/-+$/g, "");
 }
 
+export function isReservedSlug(slug: string): boolean {
+  return RESERVED_SLUGS.has(slug);
+}
+
 export function slugProblem(slug: string): string | null {
   if (slug.length < 2) return "Use at least 2 characters.";
   if (!SLUG_PATTERN.test(slug)) return "Use lowercase letters, numbers and hyphens. It can't start or end with a hyphen.";
-  if (RESERVED_SLUGS.has(slug)) return "That address is reserved. Try another.";
+  if (isReservedSlug(slug)) return "That address is reserved. Try another.";
   return null;
 }

@@ -13,6 +13,7 @@ type Kind = "demo" | "early_access";
 
 const PLAN_LABELS: Record<string, string> = {
   starter: "Starter",
+  essentials: "Essentials",
   growth: "Growth",
   enterprise: "Enterprise",
 };

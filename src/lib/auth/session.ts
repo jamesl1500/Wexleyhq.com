@@ -11,6 +11,8 @@ export type CurrentUser = {
   email: string;
   fullName: string | null;
   hiringRole: string | null;
+  /** Signed up through the candidate portal. Only decides which pages to show: people can edit their own metadata. */
+  isCandidate: boolean;
 };
 
 export type Membership = {
@@ -39,6 +41,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     email: typeof claims.email === "string" ? claims.email : "",
     fullName: profile?.full_name ?? (typeof meta.full_name === "string" ? meta.full_name : null),
     hiringRole: typeof meta.hiring_role === "string" ? meta.hiring_role : null,
+    isCandidate: meta.account_type === "candidate",
   };
 });
 

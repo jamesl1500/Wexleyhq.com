@@ -143,6 +143,28 @@ describe("ApplyForm", () => {
     expect(sentBody("/api/apply/submit").aiPrefilled).toHaveLength(2);
   });
 
+  it("takes a Word file the browser reports no type for", async () => {
+    replies["/api/apply/upload-url"] = { body: { resumeId: RESUME, path: "p", token: "t" } };
+    replies["/api/apply/parse"] = { body: { fields: {}, answers: {}, prefilled: [] } };
+    const user = userEvent.setup({ applyAccept: false });
+    setup();
+    await user.upload(screen.getByLabelText("Resume file"), new File(["x"], "CV.DOCX", { type: "" }));
+    await screen.findByText(/Attached/);
+    expect(sentBody("/api/apply/upload-url").mimeType).toBe(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    );
+  });
+
+  it("sends the source the candidate arrived with", async () => {
+    sessionStorage.setItem("wexley:source:acme", "linkedin");
+    replies["/api/apply/submit"] = { status: 201, body: { applicationId: "app-1" } };
+    const user = setup();
+    await fillRequired(user);
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+    await waitFor(() => expect(sentBody("/api/apply/submit")?.source).toBe("linkedin"));
+    sessionStorage.clear();
+  });
+
   it("rejects unsupported files without uploading", async () => {
     const user = userEvent.setup({ applyAccept: false });
     render(<ApplyForm jobId={JOB} questions={[]} orgName="Acme" jobTitle="Engineer" careersHref="/jobs/acme" />);

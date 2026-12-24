@@ -10,6 +10,19 @@ export const RESUME_MIME_TYPES = [
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ] as const;
 
+/**
+ * A resume's type, or null if we don't take it. Computers without Word often report
+ * no type for .docx files, so fall back to the extension; the server checks the bytes.
+ */
+export function resumeMimeType(file: { name: string; type: string }): (typeof RESUME_MIME_TYPES)[number] | null {
+  const known = RESUME_MIME_TYPES.find((t) => t === file.type);
+  if (known) return known;
+  if (file.type && file.type !== "application/octet-stream") return null;
+  if (/\.pdf$/i.test(file.name)) return RESUME_MIME_TYPES[0];
+  if (/\.docx$/i.test(file.name)) return RESUME_MIME_TYPES[1];
+  return null;
+}
+
 export const uploadUrlRequest = z.object({
   jobId: z.uuid(),
   fileName: z.string().trim().min(1).max(200),

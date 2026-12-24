@@ -40,6 +40,8 @@ begin
   insert into public.candidates (org_id, email, full_name) values (org_a, 'c@test.invalid', 'C') returning id into cand;
   insert into public.applications (org_id, job_id, candidate_id, stage_id) values (org_a, job_a, cand, applied_a) returning id into app1;
   insert into public.applications (org_id, job_id, candidate_id, stage_id) values (org_a, job_a2, cand, applied_a2) returning id into app2;
+  -- Someone else: a candidate can only apply to a job once.
+  insert into public.candidates (org_id, email, full_name) values (org_a, 'c3@test.invalid', 'C3') returning id into cand;
   insert into public.applications (org_id, job_id, candidate_id, stage_id) values (org_a, job_a, cand, int1) returning id into app3;
   insert into public.candidates (org_id, email, full_name) values (org_b, 'b@test.invalid', 'B') returning id into cand;
   insert into public.applications (org_id, job_id, candidate_id, stage_id) values (org_b, job_b, cand, applied_b) returning id into app_b;

@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_rethrow } from "next/navigation";
 import { getMemberships, type Membership } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -12,6 +13,8 @@ export async function getTeamMembership(orgSlug: string): Promise<Membership | n
     const memberships = await getMemberships();
     return memberships.find((m) => m.orgSlug === orgSlug) ?? null;
   } catch (error) {
+    // Next.js stops a prerender by throwing from cookies(); that has to reach it.
+    unstable_rethrow(error);
     console.error("careers team lookup failed", error);
     return null;
   }

@@ -58,7 +58,7 @@ export function DailyBars({ data, label }: { data: { day: string; count: number 
             );
           })}
         </div>
-        <div className="mt-1.5 flex gap-[2px] text-center text-[0.625rem] text-stone-400">
+        <div className="mt-1.5 flex gap-[2px] text-center text-[0.625rem] text-stone-500">
           {data.map((d, i) => (
             <span key={d.day} className={cx("flex-1", i === focus && "font-semibold text-stone-700")}>
               {WEEKDAY.format(new Date(d.day))}
