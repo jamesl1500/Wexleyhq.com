@@ -107,6 +107,45 @@ export type Database = {
           },
         ]
       }
+      application_replies: {
+        Row: {
+          application_id: string
+          applied_at: string
+          due_at: string | null
+          first_reply_at: string | null
+          org_id: string
+        }
+        Insert: {
+          application_id: string
+          applied_at: string
+          due_at?: string | null
+          first_reply_at?: string | null
+          org_id: string
+        }
+        Update: {
+          application_id?: string
+          applied_at?: string
+          due_at?: string | null
+          first_reply_at?: string | null
+          org_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "application_replies_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: true
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "application_replies_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       applications: {
         Row: {
           withdrawn_at: string | null
@@ -459,6 +498,7 @@ export type Database = {
           org_id: string
           published_at: string | null
           remote_type: string | null
+          reply_within_days: number | null
           salary_currency: string
           salary_max: number | null
           salary_min: number | null
@@ -479,6 +519,7 @@ export type Database = {
           org_id: string
           published_at?: string | null
           remote_type?: string | null
+          reply_within_days?: number | null
           salary_currency?: string
           salary_max?: number | null
           salary_min?: number | null
@@ -499,6 +540,7 @@ export type Database = {
           org_id?: string
           published_at?: string | null
           remote_type?: string | null
+          reply_within_days?: number | null
           salary_currency?: string
           salary_max?: number | null
           salary_min?: number | null
@@ -940,6 +982,14 @@ export type Database = {
         Args: { p_org: string; p_owner: string }
         Returns: undefined
       }
+      org_response_record: {
+        Args: { p_org: string }
+        Returns: {
+          applicants: number
+          median_days: number | null
+          replied: number
+        }[]
+      }
       pending_file_deletions: {
         Args: { p_limit?: number }
         Returns: { id: number; bucket: string; path: string }[]
@@ -947,6 +997,14 @@ export type Database = {
       finish_file_deletions: {
         Args: { p_ids: number[] }
         Returns: undefined
+      }
+      portal_reply_promises: {
+        Args: never
+        Returns: {
+          application_id: string
+          due_at: string
+          first_reply_at: string | null
+        }[]
       }
       portal_request_deletion: {
         Args: { p_application: string }

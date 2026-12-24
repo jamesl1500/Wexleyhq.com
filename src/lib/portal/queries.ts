@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { portalDetail, portalSummary, type PortalDetail, type PortalSummary } from "./model";
+import { portalDetail, portalSummary, type PortalDetail, type PortalSummary, type ReplyPromise } from "./model";
 
 /**
  * Reads for the candidate portal. Everything goes through the portal_* database
@@ -16,6 +16,14 @@ export const getPortalApplications = cache(async (): Promise<PortalSummary[]> =>
   const parsed = portalSummary.array().safeParse(data ?? []);
   if (!parsed.success) throw new Error(`portal_applications returned an unexpected shape: ${parsed.error.message}`);
   return parsed.data;
+});
+
+/** Promised replies by application id. An extra: if it can't be read, the portal works without it. */
+export const getReplyPromises = cache(async (): Promise<Map<string, ReplyPromise>> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_reply_promises");
+  if (error) console.error("portal_reply_promises failed", error);
+  return new Map((data ?? []).map((r) => [r.application_id, { due_at: r.due_at, first_reply_at: r.first_reply_at }]));
 });
 
 /** When the candidate asked this application's company to delete their data, if they have. */

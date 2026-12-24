@@ -5,7 +5,7 @@ import { TypedConfirm } from "@/components/dashboard/typed-confirm";
 import { Card, Skeleton } from "@/components/dashboard/ui";
 import { appOrigin } from "@/lib/auth/create-invites";
 import { requireRole } from "@/lib/dashboard/context";
-import { getOrgSettings } from "@/lib/dashboard/queries";
+import { getOrgSettings, getResponseRecord } from "@/lib/dashboard/queries";
 import { deleteWorkspace } from "../../actions/deletion";
 import { BrandingImages } from "./branding-images";
 import { WorkspaceForm } from "./workspace-form";
@@ -22,19 +22,21 @@ export default function WorkspaceSettingsPage() {
 
 async function Workspace() {
   const { org } = await requireRole("admin", "/dashboard/settings/workspace");
-  const settings = await getOrgSettings(org.orgId);
+  const [settings, record] = await Promise.all([getOrgSettings(org.orgId), getResponseRecord(org.orgId)]);
   if (!settings) notFound();
   const careersUrl = `${await appOrigin()}/jobs/${settings.slug}`;
 
   return (
     <div className="space-y-6">
       <WorkspaceForm
+        record={record}
         defaults={{
           name: settings.name,
           website: settings.branding.website ?? "",
           intro: settings.branding.intro,
           accent: settings.branding.accent,
           showSalary: settings.settings.showSalary,
+          showResponseRecord: settings.settings.showResponseRecord,
           defaultInterviewMinutes: String(settings.settings.defaultInterviewMinutes),
           rejectionMessage: settings.settings.rejectionMessage,
         }}

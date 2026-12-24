@@ -4,6 +4,7 @@ import { readRejectionMessage } from "@/lib/dashboard/rejection";
 import { accentHex, readBranding } from "@/lib/dashboard/settings";
 import { site } from "@/lib/marketing/site";
 import { PORTAL_HOME, portalApplicationPath } from "@/lib/portal/paths";
+import { replyDate } from "@/lib/replies";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildIcs } from "./ics";
 import { queueEmails, type EmailToQueue } from "./outbox";
@@ -11,6 +12,7 @@ import { fromAddress } from "./resend";
 import {
   applicationReceived,
   applicationRejected,
+  applicationUpdate,
   applicationWithdrawn,
   deletionRequested,
   interviewCancelled,
@@ -63,6 +65,17 @@ async function loadOrg(orgId: string) {
   return { ...data, accent: accentHex(branding.accent), logoUrl: branding.logoUrl };
 }
 
+/**
+ * Emails that count as the candidate hearing back. The record_reply trigger
+ * (20261228000100_reply_promise) lists the same names, and needs applicationId set.
+ */
+export const REPLY_TEMPLATES = [
+  "interview_scheduled_candidate",
+  "interview_slots_offered",
+  "application_rejected",
+  "application_update",
+] as const;
+
 /** "Acme via Wexley": candidates see who's hiring, from Wexley's verified address. */
 const via = (orgName: string) => `${orgName} via Wexley`;
 
@@ -76,7 +89,7 @@ export function notifyApplicationSubmitted(applicationId: string): Promise<void>
     const admin = createAdminClient();
     const { data: app } = await admin
       .from("applications")
-      .select("id, org_id, job_id, candidate_id, resume_id, ai_prefilled_fields")
+      .select("id, org_id, job_id, candidate_id, resume_id, ai_prefilled_fields, application_replies(due_at)")
       .eq("id", applicationId)
       .maybeSingle();
     if (!app) return;
@@ -102,6 +115,7 @@ export function notifyApplicationSubmitted(applicationId: string): Promise<void>
           logoUrl: org.logoUrl,
           careersUrl: `${site.url}/jobs/${org.slug}`,
           portalUrl: `${site.url}${PORTAL_HOME}`,
+          replyBy: app.application_replies?.due_at ? replyDate(app.application_replies.due_at) : null,
         }),
         idempotencyKey: `application.received:${app.id}`,
       },
@@ -188,6 +202,48 @@ export function notifyApplicationsRejected(applicationIds: string[]): Promise<vo
     });
     await queueEmails(emails);
   });
+}
+
+/**
+ * Email the candidate a note from the team. Unlike the others this one is the
+ * action itself, so it reports whether the email was queued. Sending the same
+ * words twice within ten minutes is taken as a double click.
+ */
+export async function sendApplicationUpdate(applicationId: string, message: string, senderId: string): Promise<boolean> {
+  let queued: string[] = [];
+  await safely("application update", async () => {
+    const admin = createAdminClient();
+    const { data: app } = await admin.from("applications").select("id, org_id, job_id, candidate_id").eq("id", applicationId).maybeSingle();
+    if (!app) return;
+    const [{ data: candidate }, { data: job }, org, [sender]] = await Promise.all([
+      admin.from("candidates").select("full_name, email").eq("id", app.candidate_id).maybeSingle(),
+      admin.from("jobs").select("title").eq("id", app.job_id).maybeSingle(),
+      loadOrg(app.org_id),
+      people([senderId]),
+    ]);
+    if (!candidate || !job || !org) return;
+    queued = await queueEmails([
+      {
+        orgId: org.id,
+        template: "application_update",
+        to: candidate.email,
+        fromName: via(org.name),
+        replyTo: sender?.email ?? null,
+        email: applicationUpdate({
+          candidateName: candidate.full_name,
+          orgName: org.name,
+          jobTitle: job.title,
+          message,
+          accent: org.accent,
+          logoUrl: org.logoUrl,
+          portalUrl: `${site.url}${portalApplicationPath(app.id)}`,
+        }),
+        idempotencyKey: `application.update:${app.id}:${hash(message)}:${Math.floor(Date.now() / 600_000)}`,
+        applicationId: app.id,
+      },
+    ]);
+  });
+  return queued.length > 0;
 }
 
 /** The job's creator if they're still on the team, otherwise the owners and admins. */
@@ -342,6 +398,7 @@ function interviewEmails(
       }),
       attachments: [attachment],
       idempotencyKey: candidateKey(kind, iv.id),
+      applicationId: iv.applicationId,
     });
   }
   return emails;
@@ -427,6 +484,7 @@ export function notifySlotsOffered(interviewId: string, opts: { timeZone: string
           portalUrl: `${site.url}${portalApplicationPath(iv.application_id)}`,
         }),
         idempotencyKey: `interview.slots:${iv.id}`,
+        applicationId: iv.application_id,
       },
     ]);
   });

@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Alert, Field, SubmitButton } from "@/components/auth/form";
 import { useToast } from "@/components/dashboard/toast";
@@ -10,12 +10,20 @@ import { cx } from "@/components/marketing/ui";
 import { INTERVIEW_DURATIONS } from "@/lib/dashboard/schemas";
 import { ACCENTS, accentHex, workspaceSettingsSchema, type WorkspaceSettingsInput } from "@/lib/dashboard/settings";
 import { DEFAULT_REJECTION_MESSAGE, MESSAGE_PLACEHOLDERS, fillMessage } from "@/lib/dashboard/rejection";
+import { MIN_APPLICANTS, type ResponseRecord } from "@/lib/replies";
 import { applyServerErrors } from "@/lib/hooks/use-server-errors";
 import { updateWorkspaceSettings } from "../../actions/workspace";
 
 type Values = WorkspaceSettingsInput & { defaultInterviewMinutes: string };
 
-export function WorkspaceForm({ defaults }: { defaults: Values }) {
+/** What the response record says today, so nobody publishes it blind. */
+function recordHint(r: ResponseRecord): string {
+  const about = "The share of applicants you email back within 14 days, worked out by Wexley. You can show or hide it, but not edit it.";
+  if (!r.headline) return `${about} It appears once ${MIN_APPLICANTS} people have had 14 days to hear back; you have ${r.applicants} so far.`;
+  return `${about} Right now it says: replies to ${r.headline.percent}% of applicants${r.headline.usually ? `, ${r.headline.usually}` : ""}.`;
+}
+
+export function WorkspaceForm({ defaults, record }: { defaults: Values; record: ResponseRecord }) {
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const {
@@ -28,9 +36,9 @@ export function WorkspaceForm({ defaults }: { defaults: Values }) {
     control,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<Values>({ resolver: zodResolver(workspaceSettingsSchema) as never, defaultValues: defaults });
-  const [name, intro, accent, website, showSalary, rejectionMessage] = useWatch({
+  const [name, intro, accent, website, showSalary, showResponseRecord, rejectionMessage] = useWatch({
     control,
-    name: ["name", "intro", "accent", "website", "showSalary", "rejectionMessage"],
+    name: ["name", "intro", "accent", "website", "showSalary", "showResponseRecord", "rejectionMessage"],
   });
 
   const onSubmit = handleSubmit(async () => {
@@ -122,6 +130,12 @@ export function WorkspaceForm({ defaults }: { defaults: Values }) {
               hint="Pay transparency increases applications, and it's required by law in several US states."
               checked={!!showSalary}
               onChange={(v) => setValue("showSalary", v, { shouldDirty: true })}
+            />
+            <Toggle
+              label="Show your response record"
+              hint={recordHint(record)}
+              checked={!!showResponseRecord}
+              onChange={(v) => setValue("showResponseRecord", v, { shouldDirty: true })}
             />
           </div>
         </section>
@@ -237,10 +251,11 @@ export function WorkspaceForm({ defaults }: { defaults: Values }) {
 }
 
 function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const id = useId();
   return (
     <div className="flex items-start justify-between gap-4">
       <div>
-        <p className="text-sm font-medium text-stone-800" id={`${label}-label`}>
+        <p className="text-sm font-medium text-stone-800" id={id}>
           {label}
         </p>
         {hint && <p className="mt-0.5 text-sm text-stone-500">{hint}</p>}
@@ -249,7 +264,7 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint?: stri
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-labelledby={`${label}-label`}
+        aria-labelledby={id}
         onClick={() => onChange(!checked)}
         className={cx(
           "relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600",

@@ -99,6 +99,10 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
   - The wording is a workspace setting (Settings → Workspace → Rejection email) with `{first_name}`, `{job_title}` and `{company}` placeholders. The internal reason is never included.
 - **Bulk actions:** tick candidates on the candidates list, or cards on a board, to move up to 200 at once (`bulk_move_applications()`), reject them, or (on the list) export them as CSV. From the list, *Move to…* picks a stage kind, and each candidate goes to their own job's first stage of that kind; anyone already in a stage of that kind stays put, so round 2 isn't sent back to round 1. On a board, it picks one of that job's stages. Each move is audited like a single one, and the toast can undo it. The CSV export runs in the browser from the rows on screen, and cells that start with `=`, `+`, `-` or `@` are prefixed with `'` so spreadsheets don't run them as formulas.
 - **Saved views:** save the candidates list's search, stage and job filters under a name (`saved_views`). Views are personal unless shared with the workspace's staff. You can delete your own; admins can also delete shared ones. Up to 30 per person per workspace.
+- **Reply promise:** a job can promise a reply within 3 to 14 days (`jobs.reply_within_days`). It shows on the posting, in the confirmation and in the candidate portal, and staff see a countdown on the board, the candidate's page and the overview. Overdue candidates go to the top of their column.
+  - **What counts:** an email about their application that was actually sent: an interview invite or offered times, a rejection, or *Send an update* from the candidate's page. Moving a card doesn't count. Without Resend configured, nothing does.
+  - **Stored** in `application_replies`, written only by database triggers. Staff can read it but not change it. The due date is fixed when someone applies. People who applied before the feature existed aren't tracked.
+- **Response record:** admins can show "Replies to 96% of applicants, usually within 4 days" on the careers and job pages (*Settings → Workspace*, off by default). `org_response_record()` covers everyone who applied in the 90 days ending 14 days ago, on every job, so each has had 14 days to hear back. It needs 10 applicants. It can be hidden but not edited; deleting a candidate removes them from it.
 - **Sources:** add `?source=linkedin` (or `utm_source`) to a careers or job link and applications from that visit record it. It shows on the candidate's page and in the overview's *Where candidates come from*. Without one, the source is the careers page.
 - **Overview:** `org_insights()` returns 14 days of applications, the funnel for open jobs, stalled candidates and sources in one call. Times show in the viewer's time zone.
 - **Performance:** RLS policies check `org_id in (select private.staff_org_ids())`, which runs once per query rather than once per row. On 20k applications that took a count from 2.3 s to 5 ms. The overview and job list are single RPCs (`org_overview`, `job_summaries`), and candidate pagination fetches one extra row instead of counting.
@@ -189,6 +193,7 @@ Two kinds of email, sent two ways:
   | Email | To | When |
   | --- | --- | --- |
   | Application received | Candidate | They apply |
+  | Update from the team | Candidate | Staff use *Send an update* |
   | New application | Job creator (or owners and admins if they've left) | A candidate applies |
   | Interview scheduled | Panel, plus the candidate if *Email the candidate* is ticked | An interview is scheduled |
   | Interview cancelled | Panel, plus the candidate if they were emailed about it | An upcoming interview is cancelled |
@@ -217,7 +222,7 @@ npm run test:watch  # Vitest, watch mode
 
 - **Unit tests** (`src/**/*.test.ts`, Node): redirect safety, error mapping, slugs, every zod schema, the auth and onboarding Server Functions, the invite actions, the `/auth/confirm` route and the proxy. Supabase, `next/navigation` and `next/headers` are mocked (`test/mocks.ts`), so no network or real project is touched.
 - **Component tests** (`*.test.tsx`, jsdom): the sign-up, workspace and team forms with react-hook-form, including server field errors mapped onto fields. Also the pipeline board (drag and drop, undo, filtering, the reject dialog, bulk reject and bulk move), the candidates list (bulk move, reject and CSV export) and saved views, the portal time picker, the interview scheduler and scorecard forms, and the command palette.
-- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`, `demographics.sql`, `abuse_and_plans.sql`, `rejections.sql`, `self_scheduling.sql`, `saved_views_bulk_move.sql`, `data_deletion.sql`): run against a real project. They cover:
+- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`, `demographics.sql`, `abuse_and_plans.sql`, `rejections.sql`, `self_scheduling.sql`, `saved_views_bulk_move.sql`, `data_deletion.sql`, `reply_promise.sql`): run against a real project. They cover:
   - onboarding RPCs and tenant isolation;
   - interviewer visibility and `move_application`;
   - the team directory and summaries;
@@ -226,6 +231,7 @@ npm run test:watch  # Vitest, watch mode
   - plan limits, organization column grants, billing privacy, `org_usage` and `leave_organization`;
   - the email outbox: idempotency, claiming and access (`email_outbox.sql`);
   - the candidate portal: verified-email matching, no leaks of internal data, responses, withdrawals, edits and the staff write guard (`portal.sql`);
+  - reply promises: due dates, which emails count, that staff can't forge or delete a missed reply, and the response record's arithmetic (`reply_promise.sql`);
   - matching team emails for the apply check (`team_apply.sql`);
   - self-identification storage, privacy and admin-only totals (`demographics.sql`);
   - rate limits, abandoned-resume cleanup and plan features (`abuse_and_plans.sql`);
