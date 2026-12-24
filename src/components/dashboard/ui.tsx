@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { cx } from "@/components/marketing/ui";
 import { initials } from "@/lib/dashboard/format";
 import type { JobStatus, StageKind } from "@/lib/dashboard/schemas";
+import { replyDate, type ReplyDue } from "@/lib/replies";
 
 export function PageHeader({
   title,
@@ -130,3 +131,21 @@ export const buttonClass = {
 } as const;
 
 export const selectClass = "select-field";
+
+const REPLY_TONE: Record<ReplyDue["tone"], string> = {
+  overdue: "bg-rose-50 text-rose-700",
+  soon: "bg-amber-50 text-amber-800",
+  later: "bg-stone-100 text-stone-600",
+};
+
+/** How long is left to reply to a candidate, or how late the reply is. */
+export function ReplyBadge({ reply }: { reply: ReplyDue }) {
+  return (
+    <span
+      title={`Promised a reply by ${replyDate(reply.dueAt)}`}
+      className={cx("inline-flex items-center rounded-md px-1.5 py-0.5 text-[0.6875rem] font-medium whitespace-nowrap", REPLY_TONE[reply.tone])}
+    >
+      {reply.label}
+    </span>
+  );
+}

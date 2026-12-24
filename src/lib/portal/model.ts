@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { readFormSchema } from "@/lib/jobs/form-schema";
+import { replyDate } from "@/lib/replies";
 
 /**
  * The candidate portal's data, parsed from the portal_* database functions.
@@ -108,6 +109,16 @@ export const portalDetail = z.object({
   ),
 });
 export type PortalDetail = z.infer<typeof portalDetail>;
+
+export type ReplyPromise = { due_at: string; first_reply_at: string | null };
+
+/** What to tell a candidate who's waiting for a promised reply; null once they've had one or it's over. */
+export function promiseCopy(p: ReplyPromise | undefined, s: PortalStatus, orgName: string, now = Date.now()): { text: string; late: boolean } | null {
+  if (!p || p.first_reply_at || isClosed(s)) return null;
+  return Date.parse(p.due_at) >= now
+    ? { text: `You'll hear back by ${replyDate(p.due_at)}`, late: false }
+    : { text: `${orgName} said you'd hear back by ${replyDate(p.due_at)}, and hasn't replied yet`, late: true };
+}
 
 // ---------------------------------------------------------------------------
 // Presentation

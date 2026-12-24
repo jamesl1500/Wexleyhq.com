@@ -7,9 +7,9 @@ import { OrgBadge, ProgressTracker, StatusPill } from "@/components/portal/statu
 import { getCurrentUser } from "@/lib/auth/session";
 import { accentHex } from "@/lib/dashboard/settings";
 import { REMOTE_LABELS } from "@/lib/jobs/format";
-import { isClosed, type PortalSummary } from "@/lib/portal/model";
+import { isClosed, promiseCopy, type PortalSummary, type ReplyPromise } from "@/lib/portal/model";
 import { PORTAL_SIGN_IN, portalApplicationPath } from "@/lib/portal/paths";
-import { getPortalApplications } from "@/lib/portal/queries";
+import { getPortalApplications, getReplyPromises } from "@/lib/portal/queries";
 
 export default function PortalHome() {
   return (
@@ -22,7 +22,7 @@ export default function PortalHome() {
 async function Applications() {
   const user = await getCurrentUser();
   if (!user) redirect(PORTAL_SIGN_IN);
-  const applications = await getPortalApplications();
+  const [applications, promises] = await Promise.all([getPortalApplications(), getReplyPromises()]);
 
   const active = applications.filter((a) => !isClosed(a.status));
   const closed = applications.filter((a) => isClosed(a.status));
@@ -41,15 +41,25 @@ async function Applications() {
         <EmptyState email={user.email} />
       ) : (
         <>
-          {active.length > 0 && <Section title="In progress" items={active} />}
-          {closed.length > 0 && <Section title="Closed" items={closed} muted />}
+          {active.length > 0 && <Section title="In progress" items={active} promises={promises} />}
+          {closed.length > 0 && <Section title="Closed" items={closed} promises={promises} muted />}
         </>
       )}
     </div>
   );
 }
 
-function Section({ title, items, muted = false }: { title: string; items: PortalSummary[]; muted?: boolean }) {
+function Section({
+  title,
+  items,
+  promises,
+  muted = false,
+}: {
+  title: string;
+  items: PortalSummary[];
+  promises: Map<string, ReplyPromise>;
+  muted?: boolean;
+}) {
   return (
     <section className="mt-10" aria-labelledby={`section-${title}`}>
       <h2 id={`section-${title}`} className="text-sm font-semibold text-stone-500">
@@ -58,7 +68,7 @@ function Section({ title, items, muted = false }: { title: string; items: Portal
       <ul className="stagger mt-3 space-y-3">
         {items.map((a) => (
           <li key={a.id} className="animate-fade-up">
-            <ApplicationCard application={a} muted={muted} />
+            <ApplicationCard application={a} promise={promises.get(a.id)} muted={muted} />
           </li>
         ))}
       </ul>
@@ -66,7 +76,8 @@ function Section({ title, items, muted = false }: { title: string; items: Portal
   );
 }
 
-function ApplicationCard({ application: a, muted }: { application: PortalSummary; muted: boolean }) {
+function ApplicationCard({ application: a, promise, muted }: { application: PortalSummary; promise?: ReplyPromise; muted: boolean }) {
+  const reply = promiseCopy(promise, a.status, a.org.name);
   const meta = [a.job.location, a.job.remote_type ? REMOTE_LABELS[a.job.remote_type] : null].filter(Boolean).join(" · ");
   return (
     <Link
@@ -101,6 +112,7 @@ function ApplicationCard({ application: a, muted }: { application: PortalSummary
             <span>
               Applied <LocalTime iso={a.applied_at} style="date" />
             </span>
+            {reply && <span className={reply.late ? "font-medium text-amber-800" : "font-medium text-stone-800"}>{reply.text}</span>}
             {a.next_interview && (
               <span className="inline-flex items-center gap-1.5 font-medium text-stone-800">
                 <span className="size-1.5 rounded-full bg-(--accent)" aria-hidden="true" />

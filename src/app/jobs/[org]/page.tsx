@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { ResponseRecord } from "@/components/jobs/response-record";
 import { accentHex } from "@/lib/dashboard/settings";
 import { formatSalary, jobMeta } from "@/lib/jobs/format";
-import { getPublicOrg, listOpenJobs } from "@/lib/jobs/public";
+import { getPublicOrg, getPublicResponseRecord, listOpenJobs } from "@/lib/jobs/public";
 import { RoleBrowser, type RoleCard } from "./role-browser";
 
 export async function generateMetadata({ params }: PageProps<"/jobs/[org]">): Promise<Metadata> {
@@ -42,7 +43,7 @@ async function Careers({ params }: { params: PageProps<"/jobs/[org]">["params"] 
   const org = await getPublicOrg(orgSlug);
   if (!org) notFound();
 
-  const jobs = await listOpenJobs(org.id);
+  const [jobs, record] = await Promise.all([listOpenJobs(org.id), getPublicResponseRecord(org)]);
   const roles: RoleCard[] = jobs.map((job) => ({
     id: job.id,
     title: job.title,
@@ -79,6 +80,7 @@ async function Careers({ params }: { params: PageProps<"/jobs/[org]">["params"] 
               Find a role that fits. Applying takes a couple of minutes: upload your resume and we&apos;ll fill in the form for you.
             </p>
           )}
+          <ResponseRecord record={record} className="mt-6 max-w-2xl animate-fade-up border-l-2 border-(--accent) pl-4 [animation-delay:120ms]" />
         </div>
       </section>
 

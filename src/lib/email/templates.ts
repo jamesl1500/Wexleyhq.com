@@ -51,6 +51,8 @@ function list(names: string[]): string {
 // ---------------------------------------------------------------------------
 
 export type ApplicationReceivedData = {
+  /** The date they were promised a reply by, like "January 9". */
+  replyBy?: string | null;
   candidateName: string;
   orgName: string;
   jobTitle: string;
@@ -78,7 +80,7 @@ export function applicationReceived(d: ApplicationReceivedData): RenderedEmail {
         para(`Thanks for applying for <strong>${esc(d.jobTitle)}</strong> at ${esc(d.orgName)}. Your application is with the hiring team now.`),
         steps([
           ["The team reviews it", `The hiring team at ${d.orgName} will read your application.`],
-          ["You'll hear back by email", "Any updates about this role will come to this address."],
+          [d.replyBy ? `You'll hear back by ${d.replyBy}` : "You'll hear back by email", "Any updates about this role will come to this address."],
           ["Next steps", "If it's a fit, they'll reach out to set up a conversation."],
         ]),
         button("Track your application", d.portalUrl, d.accent),
@@ -94,7 +96,7 @@ export function applicationReceived(d: ApplicationReceivedData): RenderedEmail {
       "",
       "What happens next:",
       `1. The hiring team at ${d.orgName} will read your application.`,
-      "2. Any updates about this role will come to this address.",
+      d.replyBy ? `2. You'll hear back by ${d.replyBy}. Any updates will come to this address.` : "2. Any updates about this role will come to this address.",
       "3. If it's a fit, they'll reach out to set up a conversation.",
       "",
       `Track your application (sign in with this email): ${d.portalUrl}`,
@@ -569,6 +571,52 @@ export function applicationRejected(d: ApplicationRejectedData): RenderedEmail {
       ].join(""),
     }),
     text: plain([greeting, "", ...paragraphs.flatMap((p) => [p, ""]), `The ${d.orgName} hiring team`, "", `Other open roles: ${d.careersUrl}`]),
+  };
+}
+
+export type ApplicationUpdateData = {
+  candidateName: string;
+  orgName: string;
+  jobTitle: string;
+  /** Written by the team. Plain text. */
+  message: string;
+  accent?: string;
+  logoUrl?: string | null;
+  /** The application in the candidate portal. */
+  portalUrl: string;
+};
+
+/** A note from the team while there's no decision yet. */
+export function applicationUpdate(d: ApplicationUpdateData): RenderedEmail {
+  const name = firstName(d.candidateName);
+  const greeting = name ? `Hi ${name},` : "Hi,";
+  const paragraphs = d.message.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  return {
+    subject: subject(`An update on your application to ${d.orgName}`),
+    html: layout({
+      preheader: `About your application for ${d.jobTitle}.`,
+      brand: d.orgName,
+      logoUrl: d.logoUrl,
+      accent: d.accent,
+      footer: `You're getting this because you applied for ${d.jobTitle} at ${d.orgName}.`,
+      body: [
+        para(esc(greeting)),
+        para(`This is about your application for <strong>${esc(d.jobTitle)}</strong>.`),
+        ...paragraphs.map((p) => para(esc(p).replace(/\n/g, "<br>"))),
+        para(esc(`The ${d.orgName} hiring team`)),
+        button("Track your application", d.portalUrl, d.accent),
+      ].join(""),
+    }),
+    text: plain([
+      greeting,
+      "",
+      `This is about your application for ${d.jobTitle}.`,
+      "",
+      ...paragraphs.flatMap((p) => [p, ""]),
+      `The ${d.orgName} hiring team`,
+      "",
+      `Track your application (sign in with this email): ${d.portalUrl}`,
+    ]),
   };
 }
 

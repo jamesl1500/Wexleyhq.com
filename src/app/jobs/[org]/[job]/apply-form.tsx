@@ -145,6 +145,8 @@ type ApplyFormProps = {
   orgName: string;
   jobTitle: string;
   careersHref: string;
+  /** The job's reply promise, if it makes one. */
+  replyWithinDays?: number | null;
 };
 
 const noSubscribe = () => () => {};
@@ -173,6 +175,7 @@ function ApplyFormInner({
   orgName,
   jobTitle,
   careersHref,
+  replyWithinDays,
   canUseDraft,
 }: ApplyFormProps & { canUseDraft: boolean }) {
   const [draft] = useState(() => (canUseDraft ? loadDraft(jobId) : null));
@@ -353,7 +356,7 @@ function ApplyFormInner({
   }
 
   if (submittedAs) {
-    return <ApplySuccess email={submittedAs} orgName={orgName} jobTitle={jobTitle} careersHref={careersHref} />;
+    return <ApplySuccess email={submittedAs} orgName={orgName} jobTitle={jobTitle} careersHref={careersHref} replyWithinDays={replyWithinDays} />;
   }
 
   const labels = new Map<string, string>([
@@ -839,18 +842,20 @@ function ApplySuccess({
   orgName,
   jobTitle,
   careersHref,
+  replyWithinDays,
 }: {
   email: string;
   orgName: string;
   jobTitle: string;
   careersHref: string;
+  replyWithinDays?: number | null;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
   const steps = [
     { title: "The team reviews it", body: `The hiring team at ${orgName} will read your application.` },
-    { title: "You'll hear back by email", body: `Any updates go to ${email}, so keep an eye on your inbox.` },
+    { title: replyWithinDays ? `You'll hear back within ${replyWithinDays} days` : "You'll hear back by email", body: `Any updates go to ${email}, so keep an eye on your inbox.` },
     { title: "Next steps", body: "If it's a fit, they'll reach out to set up a conversation." },
   ];
 

@@ -3,13 +3,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { JobDescription } from "@/components/jobs/job-description";
+import { ResponseRecord } from "@/components/jobs/response-record";
 import { OpenInDashboard } from "@/components/jobs/team-link";
 import { JsonLd } from "@/components/marketing/ui";
 import type { Membership } from "@/lib/auth/session";
 import { canManageJobs, isStaff } from "@/lib/dashboard/permissions";
 import { accentHex } from "@/lib/dashboard/settings";
 import { EMPLOYMENT_LABELS, REMOTE_LABELS, formatSalary, jobMeta } from "@/lib/jobs/format";
-import { getOpenJob, getPublicOrg, listOpenJobs } from "@/lib/jobs/public";
+import { getOpenJob, getPublicOrg, getPublicResponseRecord, listOpenJobs } from "@/lib/jobs/public";
 import { getTeamMembership } from "@/lib/jobs/team";
 import { excerpt, jobPostingLd } from "@/lib/jobs/structured-data";
 import { ApplyForm } from "./apply-form";
@@ -52,7 +53,7 @@ async function JobDetail({ params }: { params: Params }) {
   const { org: orgSlug, job: jobSlug } = await params;
   const [org, team] = await Promise.all([getPublicOrg(orgSlug), getTeamMembership(orgSlug)]);
   if (!org) notFound();
-  const [job, openJobs] = await Promise.all([getOpenJob(org.id, jobSlug), listOpenJobs(org.id)]);
+  const [job, openJobs, record] = await Promise.all([getOpenJob(org.id, jobSlug), listOpenJobs(org.id), getPublicResponseRecord(org)]);
   if (!job) notFound();
   // Board for staff; interviewers can't open it, so their link goes to the dashboard.
   const manageHref = team && isStaff(team.role) ? `/dashboard/jobs/${job.id}` : "/dashboard";
@@ -67,6 +68,7 @@ async function JobDetail({ params }: { params: Params }) {
     { label: "Type", value: job.employment_type ? EMPLOYMENT_LABELS[job.employment_type] : null },
     { label: "Salary", value: salary },
     { label: "Posted", value: posted },
+    { label: "You'll hear back", value: job.reply_within_days ? `Within ${job.reply_within_days} days` : null },
   ].filter((f): f is { label: string; value: string } => Boolean(f.value));
 
   return (
@@ -107,10 +109,15 @@ async function JobDetail({ params }: { params: Params }) {
                 Apply for this role
               </h2>
               <p className="mt-1 text-sm text-stone-600">Takes about two minutes. Start with your resume and we&apos;ll fill in the rest.</p>
+              {job.reply_within_days && (
+                <p className="mt-3 text-sm font-medium text-stone-900">You&apos;ll hear back within {job.reply_within_days} days.</p>
+              )}
+              <ResponseRecord record={record} className="mt-3" />
               <ApplyForm
                 jobId={job.id}
                 questions={job.form.questions}
                 demographics={job.form.demographics}
+                replyWithinDays={job.reply_within_days}
                 orgName={org.name}
                 jobTitle={job.title}
                 careersHref={`/jobs/${org.slug}`}

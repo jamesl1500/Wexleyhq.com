@@ -3,7 +3,7 @@ import { Suspense, type CSSProperties, type ReactNode } from "react";
 import { Alert } from "@/components/auth/form";
 import { BarList, DailyBars } from "@/components/dashboard/charts";
 import { CountUp, Greeting, LocalTime } from "@/components/dashboard/motion";
-import { AiBadge, Avatar, Card, PageHeader, Skeleton, StageBadge, buttonClass } from "@/components/dashboard/ui";
+import { AiBadge, Avatar, Card, PageHeader, ReplyBadge, Skeleton, StageBadge, buttonClass } from "@/components/dashboard/ui";
 import { Check, cx } from "@/components/marketing/ui";
 import { sourceLabel } from "@/lib/apply/source";
 import { getDashboardContext } from "@/lib/dashboard/context";
@@ -11,6 +11,7 @@ import { describeEvent } from "@/lib/dashboard/events";
 import { plural, timeAgo } from "@/lib/dashboard/format";
 import { canManageJobs, isAdmin, isStaff } from "@/lib/dashboard/permissions";
 import { getOverview, listInterviews } from "@/lib/dashboard/queries";
+import { replyDue } from "@/lib/replies";
 import type { StageKind } from "@/lib/dashboard/schemas";
 import { InterviewList } from "./interviews/interview-list";
 
@@ -56,7 +57,13 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
 
   if (!isStaff(org.role)) return <InterviewerOverview banners={banners} firstName={firstName} />;
 
-  const { stats, recent, insights, upcoming, stale, activity } = await getOverview(org.orgId);
+  const { stats, recent, insights, upcoming, stale, replies, repliesTotal, activity } = await getOverview(org.orgId);
+  const owed = replies.flatMap(({ applications: a, ...clock }) => {
+    const reply = replyDue(clock, { kind: a.pipeline_stages.kind, withdrawn: Boolean(a.withdrawn_at) }, now);
+    return reply ? [{ ...a, reply }] : [];
+  });
+  // Someone who's owed a reply is listed once, for that.
+  const stalled = stale.filter((a) => !owed.some((o) => o.id === a.id)).slice(0, Math.max(0, 6 - owed.length));
   const last14 = insights.daily.reduce((n, d) => n + d.count, 0);
   const prior7 = insights.daily.slice(0, 7).reduce((n, d) => n + d.count, 0);
   const this7 = insights.daily.slice(7).reduce((n, d) => n + d.count, 0);
@@ -125,12 +132,15 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
               delay={3}
               title="Needs attention"
               subtitle={
-                insights.stale > 0
-                  ? `${plural(insights.stale, "candidate")} with no stage change in 7+ days`
-                  : "Everyone's moving. Nice work."
+                [
+                  repliesTotal > 0 && `${plural(repliesTotal, "promised reply", "promised replies")} due or overdue`,
+                  insights.stale > 0 && `${plural(insights.stale, "candidate")} with no stage change in 7+ days`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Everyone's moving. Nice work."
               }
             >
-              {stale.length === 0 ? (
+              {owed.length + stalled.length === 0 ? (
                 <div className="flex flex-col items-center py-6 text-center">
                   <span className="flex size-10 animate-scale-in items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
                     <Check className="size-5" />
@@ -139,8 +149,22 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
                 </div>
               ) : (
                 <ul className="-mx-2 stagger">
-                  {stale.map((a, i) => (
+                  {owed.map((a, i) => (
                     <li key={a.id} className="animate-fade-up" style={{ "--i": i } as CSSProperties}>
+                      <Link href={`/dashboard/applications/${a.id}`} className="group flex items-center gap-3 rounded-lg px-2 py-2 transition hover:bg-stone-50">
+                        <Avatar name={a.candidates?.full_name} className="size-7 text-[0.6875rem]" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-stone-900 group-hover:text-brand-700">
+                            {a.candidates?.full_name ?? "Unknown candidate"}
+                          </p>
+                          <p className="truncate text-xs text-stone-500">{a.jobs?.title}</p>
+                        </div>
+                        <ReplyBadge reply={a.reply} />
+                      </Link>
+                    </li>
+                  ))}
+                  {stalled.map((a, i) => (
+                    <li key={a.id} className="animate-fade-up" style={{ "--i": owed.length + i } as CSSProperties}>
                       <Link href={`/dashboard/applications/${a.id}`} className="group flex items-center gap-3 rounded-lg px-2 py-2 transition hover:bg-stone-50">
                         <Avatar name={a.candidates?.full_name} className="size-7 text-[0.6875rem]" />
                         <div className="min-w-0 flex-1">
