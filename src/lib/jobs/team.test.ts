@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ memberships: vi.fn(), rpc: vi.fn() }));
@@ -26,6 +27,13 @@ describe("getTeamMembership", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     h.memberships.mockRejectedValue(new Error("db down"));
     expect(await getTeamMembership("acme")).toBeNull();
+  });
+});
+
+describe("getTeamMembership during a prerender", () => {
+  it("lets Next.js's own control-flow errors through", async () => {
+    h.memberships.mockImplementation(async () => notFound());
+    await expect(getTeamMembership("acme")).rejects.toThrow();
   });
 });
 

@@ -70,12 +70,12 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
 ## Auth & onboarding
 
 - **Flow:** sign up → confirm email → `/auth/confirm` → `/onboarding` (3 steps) → `/dashboard`. Invitees go sign up → confirm → `/invite/[token]` → `/dashboard`, skipping workspace creation.
-- **Proxy:** signed-out requests to `/dashboard` and `/onboarding` redirect to `/login?next=…`; signed-in users visiting `/login`, `/signup` or `/forgot-password` go to the dashboard. `/dashboard` sends anyone without a workspace to `/onboarding`.
+- **Proxy:** signed-out requests to `/dashboard` and `/onboarding` redirect to `/login?next=…`; signed-in users visiting `/login`, `/signup` or `/forgot-password` go to the dashboard. `/dashboard` sends anyone without a workspace to `/onboarding`, except candidate accounts, which go to `/candidate`.
 - **Session reads** go through `src/lib/auth/session.ts` (`getClaims()` verifies the JWT). Pages that read the session render inside `<Suspense>` as Cache Components requires.
 - **Validation** lives in `src/lib/auth/schemas.ts`, shared by react-hook-form in the browser and the Server Functions on the server.
 - **Supabase dashboard settings:**
   - Authentication → URL Configuration: set Site URL to `https://wexleyhq.com`, and add `http://localhost:3000/auth/confirm**` and `https://wexleyhq.com/auth/confirm**` to Redirect URLs (the `**` allows the `?next=` query string).
-  - Optional, recommended: point the Confirm signup, Magic link and Reset password email templates at `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email` (use `type=recovery` for reset). The app always sets the redirect to `…/auth/confirm?next=…`, so this keeps the destination and lets links open on a different device than the one that requested them.
+  - Email templates: paste in the files from `supabase/templates/` (see *Email* below). Their links use `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email` (`type=recovery` for reset), so a link works on a different device or browser from the one that requested it. The app always sets the redirect to `…/auth/confirm?next=…`; a caller that omits it would produce a broken link.
   - Configure custom SMTP before launch. The built-in sender is heavily rate-limited.
 - **Invitations** are emailed when you invite someone, and the team step also shows links to copy.
 
@@ -99,6 +99,7 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
   - The wording is a workspace setting (Settings → Workspace → Rejection email) with `{first_name}`, `{job_title}` and `{company}` placeholders. The internal reason is never included.
 - **Bulk actions:** tick candidates on the candidates list, or cards on a board, to move up to 200 at once (`bulk_move_applications()`), reject them, or (on the list) export them as CSV. From the list, *Move to…* picks a stage kind, and each candidate goes to their own job's first stage of that kind; anyone already in a stage of that kind stays put, so round 2 isn't sent back to round 1. On a board, it picks one of that job's stages. Each move is audited like a single one, and the toast can undo it. The CSV export runs in the browser from the rows on screen, and cells that start with `=`, `+`, `-` or `@` are prefixed with `'` so spreadsheets don't run them as formulas.
 - **Saved views:** save the candidates list's search, stage and job filters under a name (`saved_views`). Views are personal unless shared with the workspace's staff. You can delete your own; admins can also delete shared ones. Up to 30 per person per workspace.
+- **Sources:** add `?source=linkedin` (or `utm_source`) to a careers or job link and applications from that visit record it. It shows on the candidate's page and in the overview's *Where candidates come from*. Without one, the source is the careers page.
 - **Overview:** `org_insights()` returns 14 days of applications, the funnel for open jobs, stalled candidates and sources in one call. Times show in the viewer's time zone.
 - **Performance:** RLS policies check `org_id in (select private.staff_org_ids())`, which runs once per query rather than once per row. On 20k applications that took a count from 2.3 s to 5 ms. The overview and job list are single RPCs (`org_overview`, `job_summaries`), and candidate pagination fetches one extra row instead of counting.
 

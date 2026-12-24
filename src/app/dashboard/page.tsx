@@ -5,6 +5,7 @@ import { BarList, DailyBars } from "@/components/dashboard/charts";
 import { CountUp, Greeting, LocalTime } from "@/components/dashboard/motion";
 import { AiBadge, Avatar, Card, PageHeader, Skeleton, StageBadge, buttonClass } from "@/components/dashboard/ui";
 import { Check, cx } from "@/components/marketing/ui";
+import { sourceLabel } from "@/lib/apply/source";
 import { getDashboardContext } from "@/lib/dashboard/context";
 import { describeEvent } from "@/lib/dashboard/events";
 import { plural, timeAgo } from "@/lib/dashboard/format";
@@ -30,14 +31,6 @@ const FUNNEL: { kind: StageKind; label: string }[] = [
   { kind: "offer", label: "Offer" },
   { kind: "hired", label: "Hired" },
 ];
-
-const SOURCE_LABELS: Record<string, string> = {
-  careers_page: "Careers page",
-  linkedin: "LinkedIn",
-  referral: "Referral",
-  indeed: "Indeed",
-  unknown: "Unknown",
-};
 
 
 async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard">["searchParams"] }) {
@@ -71,7 +64,7 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/dashboard"
   const sources = Object.entries(insights.sources)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
-    .map(([key, value]) => ({ key, label: SOURCE_LABELS[key] ?? key.replace(/_/g, " "), value }));
+    .map(([key, value]) => ({ key, label: sourceLabel(key), value }));
 
   return (
     <>

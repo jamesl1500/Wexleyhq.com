@@ -161,8 +161,10 @@ begin
   if has_function_privilege('anon', 'public.create_organization(text, text)', 'execute') then
     raise exception 'FAILED: anon can execute create_organization';
   end if;
-  if has_function_privilege('anon', 'public.rls_auto_enable()', 'execute')
-     or has_function_privilege('authenticated', 'public.rls_auto_enable()', 'execute') then
+  -- Part of the production project's setup, so branches and local databases don't have it.
+  if to_regprocedure('public.rls_auto_enable()') is not null
+     and (has_function_privilege('anon', to_regprocedure('public.rls_auto_enable()'), 'execute')
+       or has_function_privilege('authenticated', to_regprocedure('public.rls_auto_enable()'), 'execute')) then
     raise exception 'FAILED: rls_auto_enable is callable over the API';
   end if;
   if has_table_privilege('anon', 'public.marketing_leads', 'select')

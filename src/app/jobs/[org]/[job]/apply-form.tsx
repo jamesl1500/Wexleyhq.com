@@ -14,12 +14,13 @@ import {
   validateDemographics,
   type DemographicsConfig,
 } from "@/lib/jobs/demographics";
+import { readSource } from "@/lib/apply/source";
 import { clearDraft, loadDraft, saveDraft, type DraftValues } from "@/lib/apply/draft";
 import { legal } from "@/lib/marketing/legal";
 import { turnstileHeaders, useTurnstile } from "@/components/security/turnstile";
 import {
   MAX_RESUME_BYTES,
-  RESUME_MIME_TYPES,
+  resumeMimeType,
   submitRequest,
   type Prefill,
   type SubmitRequest,
@@ -237,7 +238,8 @@ function ApplyFormInner({
   }
 
   async function handleFile(file: File) {
-    if (!(RESUME_MIME_TYPES as readonly string[]).includes(file.type)) {
+    const mimeType = resumeMimeType(file);
+    if (!mimeType) {
       setResume({ status: "error", message: "Upload a PDF or Word (.docx) file." });
       return;
     }
@@ -250,13 +252,13 @@ function ApplyFormInner({
       setResume({ status: "uploading", fileName: file.name });
       const upload = await postJson<UploadUrlResponse>(
         "/api/apply/upload-url",
-        { jobId, fileName: file.name, mimeType: file.type, size: file.size },
+        { jobId, fileName: file.name, mimeType, size: file.size },
         turnstileHeaders(await turnstile.getToken()),
       );
 
       const { error } = await createClient()
         .storage.from("resumes")
-        .uploadToSignedUrl(upload.path, upload.token, file, { contentType: file.type });
+        .uploadToSignedUrl(upload.path, upload.token, file, { contentType: mimeType });
       if (error) throw new Error("Upload failed. Please try again.");
       setResumeId(upload.resumeId);
       track("resume_upload", { job_id: jobId });
@@ -317,6 +319,7 @@ function ApplyFormInner({
       answers: toAnswerIds(data.answers),
       demographics: data.demographics ?? {},
       aiPrefilled: [...prefilled],
+      source: readSource(careersHref.split("/").pop() ?? ""),
     };
 
     try {

@@ -6,7 +6,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { track } from "@/lib/analytics";
 import { Alert, Field, SubmitButton, inputClass } from "@/components/auth/form";
 import { cx } from "@/components/marketing/ui";
-import { slugProblem, slugify } from "@/lib/auth/onboarding";
+import { isReservedSlug, slugProblem, slugify } from "@/lib/auth/onboarding";
 import { workspaceSchema, type WorkspaceInput } from "@/lib/auth/schemas";
 import { applyServerErrors } from "@/lib/hooks/use-server-errors";
 import { checkSlug, createWorkspace } from "../actions";
@@ -36,8 +36,9 @@ export function WorkspaceForm({ host }: { host: string }) {
 
   // Debounced server-side availability check whenever the slug is valid.
   useEffect(() => {
-    if (!slug || slugProblem(slug)) return;
+    // Also outdates a check still running for the previous address.
     const id = ++requestId.current;
+    if (!slug || slugProblem(slug)) return;
     const timer = setTimeout(async () => {
       setAvailability("checking");
       const res = await checkSlug(slug);
@@ -86,7 +87,9 @@ export function WorkspaceForm({ host }: { host: string }) {
     if (res.error) setFormError(res.error);
   });
 
-  const slugError = errors.slug?.message ?? (availability === "taken" ? takenMessage : null);
+  const slugError =
+    errors.slug?.message ??
+    (slug && isReservedSlug(slug) ? slugProblem(slug) : availability === "taken" ? takenMessage : null);
 
   return (
     <form onSubmit={onSubmit} className="space-y-6" noValidate>
@@ -108,11 +111,11 @@ export function WorkspaceForm({ host }: { host: string }) {
         <div
           className={cx(
             inputClass,
-            "mt-1.5 flex items-center p-0 focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-100",
+            "mt-1.5 flex items-center focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-100",
             slugError ? "border-rose-400" : "border-stone-300",
           )}
         >
-          <span className="pl-3.5 text-sm whitespace-nowrap text-stone-500 select-none">{host}/jobs/</span>
+          <span className="text-sm whitespace-nowrap text-stone-500 select-none">{host}/jobs/</span>
           <input
             id="slug"
             maxLength={63}
@@ -120,7 +123,7 @@ export function WorkspaceForm({ host }: { host: string }) {
             autoCapitalize="off"
             aria-invalid={slugError ? true : undefined}
             aria-describedby="slug-status"
-            className="h-full min-w-0 flex-1 bg-transparent pr-3.5 text-[0.9375rem] text-stone-900 outline-none"
+            className="h-full min-w-0 flex-1 bg-transparent text-[0.9375rem] text-stone-900 outline-none"
             {...slugField}
             onChange={onSlugChange}
           />
@@ -133,7 +136,7 @@ export function WorkspaceForm({ host }: { host: string }) {
           ) : availability === "available" ? (
             <span className="text-emerald-700">✓ Available. Your open roles will be listed here.</span>
           ) : (
-            <span className="text-stone-500">Where candidates will find your open roles. You can change it later.</span>
+            <span className="text-stone-500">Where candidates will find your open roles. It can&apos;t be changed later.</span>
           )}
         </p>
       </div>

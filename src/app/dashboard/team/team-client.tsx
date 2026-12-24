@@ -28,12 +28,24 @@ export function MemberControls({
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState(role);
 
   const run = (fn: () => Promise<{ error?: string }>) => {
     setError(null);
     startTransition(async () => {
       const res = await fn();
       if (res.error) setError(res.error);
+    });
+  };
+
+  const changeRole = (next: AssignableRole) => {
+    const before = selected;
+    setSelected(next);
+    run(async () => {
+      const res = await changeMemberRole({ userId, role: next });
+      // Refused: show the role they still have, not the one that was picked.
+      if (res.error) setSelected(before);
+      return res;
     });
   };
 
@@ -45,10 +57,10 @@ export function MemberControls({
         </label>
         <select
           id={`role-${userId}`}
-          defaultValue={role}
+          value={selected}
           disabled={pending}
           className={selectClass}
-          onChange={(e) => run(() => changeMemberRole({ userId, role: e.target.value }))}
+          onChange={(e) => changeRole(e.target.value as AssignableRole)}
         >
           {ASSIGNABLE_ROLES.map((r) => {
             const locked = r === "interviewer" && !allowInterviewer && role !== "interviewer";
@@ -165,7 +177,7 @@ export function InviteForm({ allowInterviewer = true }: { allowInterviewer?: boo
             type="email"
             placeholder="teammate@company.com"
             aria-invalid={errors.email ? true : undefined}
-            className={cx(inputClass, "h-9 text-sm", errors.email ? "border-rose-400" : "border-stone-300")}
+            className={cx(inputClass, "h-9! text-sm!", errors.email ? "border-rose-400" : "border-stone-300")}
             {...register("email")}
           />
           {errors.email && <p className="mt-1 text-sm text-rose-600">{errors.email.message}</p>}

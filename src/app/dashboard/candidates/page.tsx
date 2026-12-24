@@ -94,7 +94,7 @@ async function Candidates({ searchParams }: { searchParams: PageProps<"/dashboar
           defaultValue={term}
           maxLength={100}
           placeholder="Search by name or email"
-          className={cx(inputClass, "h-10 max-w-md border-stone-300")}
+          className={cx(inputClass, "h-10! max-w-md border-stone-300")}
         />
         <label htmlFor="job" className="sr-only">
           Job

@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { getMemberships, requireUser, type CurrentUser, type Membership } from "@/lib/auth/session";
+import { PORTAL_HOME } from "@/lib/portal/paths";
 import { canManageJobs, isAdmin, isStaff, type Role } from "./permissions";
 
 /** Which workspace the dashboard shows, for people in more than one. */
@@ -22,7 +23,8 @@ export type DashboardContext = {
 export const getDashboardContext = cache(async (returnTo = "/dashboard"): Promise<DashboardContext> => {
   const user = await requireUser(returnTo);
   const memberships = await getMemberships();
-  if (memberships.length === 0) redirect("/onboarding");
+  // Candidates have no workspace, and asking them to create one makes no sense.
+  if (memberships.length === 0) redirect(user.isCandidate ? PORTAL_HOME : "/onboarding");
 
   const wanted = (await cookies()).get(ACTIVE_ORG_COOKIE)?.value;
   const org = memberships.find((m) => m.orgId === wanted) ?? memberships[0];

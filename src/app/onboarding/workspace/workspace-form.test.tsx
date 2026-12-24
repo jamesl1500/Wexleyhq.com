@@ -58,6 +58,13 @@ describe("WorkspaceForm", () => {
     expect(slugInput().getAttribute("aria-invalid")).toBe("true");
   });
 
+  it("flags a reserved address while typing, before submitting", async () => {
+    const user = userEvent.setup();
+    render(<WorkspaceForm host="wexleyhq.com" />);
+    await user.type(nameInput(), "Admin");
+    expect(screen.getByText("That address is reserved. Try another.")).toBeTruthy();
+  });
+
   it("doesn't hit the server for invalid or reserved slugs", async () => {
     const user = userEvent.setup();
     render(<WorkspaceForm host="wexleyhq.com" />);

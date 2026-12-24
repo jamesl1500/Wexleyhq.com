@@ -118,16 +118,15 @@ export function Skeleton({ className }: { className?: string }) {
   return <div className={cx("animate-pulse rounded bg-stone-200/70", className)} />;
 }
 
+/**
+ * Shared control styles, defined in the components layer of globals.css. Living there
+ * means any utility added next to them (a colour, a height) wins, whatever its order.
+ */
 export const buttonClass = {
-  primary:
-    "inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-brand-600 px-3.5 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-wait disabled:opacity-70",
-  secondary:
-    "inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-white px-3.5 text-sm font-medium text-stone-800 ring-1 ring-stone-300 transition ring-inset hover:bg-stone-50 disabled:cursor-wait disabled:opacity-70",
-  danger:
-    "inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-white px-3.5 text-sm font-medium text-rose-700 ring-1 ring-rose-200 transition ring-inset hover:bg-rose-50 disabled:cursor-wait disabled:opacity-70",
-  ghost:
-    "inline-flex h-8 items-center justify-center rounded-md px-2.5 text-sm font-medium text-stone-600 transition hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50",
+  primary: "btn-primary",
+  secondary: "btn-secondary",
+  danger: "btn-danger",
+  ghost: "btn-ghost",
 } as const;
 
-export const selectClass =
-  "h-9 rounded-md border border-stone-300 bg-white pr-8 pl-3 text-sm text-stone-900 outline-none focus:border-brand-500 focus:ring-3 focus:ring-brand-100 disabled:bg-stone-50";
+export const selectClass = "select-field";

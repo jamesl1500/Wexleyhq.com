@@ -23,6 +23,12 @@ describe("getDashboardContext", () => {
     expect(await redirectOf(getDashboardContext())).toBe("/onboarding");
   });
 
+  it("sends candidates to their applications, not to workspace setup", async () => {
+    state.memberships = [];
+    state.user!.isCandidate = true;
+    expect(await redirectOf(getDashboardContext())).toBe("/candidate");
+  });
+
   it("defaults to the first workspace", async () => {
     asRole("recruiter", [second]);
     expect((await getDashboardContext()).org.orgId).toBe(ORG_A);

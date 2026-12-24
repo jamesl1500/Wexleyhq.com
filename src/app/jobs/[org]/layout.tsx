@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
+import { SourceTracker } from "@/components/jobs/source-tracker";
 import { OpenInDashboard } from "@/components/jobs/team-link";
 import { LogoMark } from "@/components/marketing/logo";
 import { accentHex } from "@/lib/dashboard/settings";
@@ -14,7 +15,10 @@ export default function CareersLayout({ children, params }: LayoutProps<"/jobs/[
       <Suspense fallback={<HeaderSkeleton />}>
         <CareersHeader params={params} />
       </Suspense>
-      <div className="flex flex-1 flex-col">{children}</div>
+      <Suspense fallback={null}>
+        <SourceTracker />
+      </Suspense>
+      <main className="flex flex-1 flex-col">{children}</main>
       <footer className="border-t border-stone-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-6 text-xs text-stone-500">
           <p>Your application is shared only with the hiring team you apply to.</p>

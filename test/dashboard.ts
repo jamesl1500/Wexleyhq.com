@@ -23,11 +23,12 @@ export class NotFoundError extends Error {
 }
 
 export const state = {
-  user: { id: USER, email: "ada@example.com", fullName: "Ada Lovelace", hiringRole: null } as {
+  user: { id: USER, email: "ada@example.com", fullName: "Ada Lovelace", hiringRole: null, isCandidate: false } as {
     id: string;
     email: string;
     fullName: string | null;
     hiringRole: string | null;
+    isCandidate: boolean;
   } | null,
   memberships: [] as { orgId: string; orgName: string; orgSlug: string; role: Role }[],
   cookies: new Map<string, string>(),
@@ -46,7 +47,7 @@ export function asRole(role: Role, extra: typeof state.memberships = []) {
 }
 
 export function resetState() {
-  state.user = { id: USER, email: "ada@example.com", fullName: "Ada Lovelace", hiringRole: null };
+  state.user = { id: USER, email: "ada@example.com", fullName: "Ada Lovelace", hiringRole: null, isCandidate: false };
   asRole("recruiter");
   state.cookies = new Map();
   state.setCookie.mockReset();

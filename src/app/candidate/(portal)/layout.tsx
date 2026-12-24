@@ -34,6 +34,10 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
         <Link href="/account/delete" className="underline underline-offset-2 hover:text-stone-900">
           Delete your account
         </Link>
+        {" · "}
+        <Link href="/onboarding" className="underline underline-offset-2 hover:text-stone-900">
+          Hiring? Create a workspace
+        </Link>
         {legal.published && (
           <>
             {" · "}
