@@ -1,4 +1,5 @@
 import type { JobFormSchema } from "@/lib/jobs/form-schema";
+import { REPLY_PROMISES } from "@/lib/replies";
 import { CURRENCIES, type JobInput } from "./schemas";
 
 type StoredJob = {
@@ -11,6 +12,7 @@ type StoredJob = {
   salary_max: number | null;
   salary_currency: string;
   description: string;
+  reply_within_days: number | null;
   form: JobFormSchema;
 };
 
@@ -28,6 +30,7 @@ export function toJobInput(job: StoredJob): JobInput {
       ? (job.salary_currency as JobInput["salaryCurrency"])
       : "USD",
     description: job.description,
+    replyWithinDays: REPLY_PROMISES.find((p) => p.value === String(job.reply_within_days))?.value ?? "",
     questions: job.form.questions.map((q) => ({
       id: q.id,
       label: q.label,

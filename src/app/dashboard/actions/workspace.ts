@@ -56,6 +56,7 @@ export async function updateWorkspaceSettings(input: unknown): Promise<Workspace
       branding: { accent: v.accent, intro: v.intro, website: v.website, logo_path: images.logoPath, cover_path: images.coverPath },
       settings: {
         show_salary: v.showSalary,
+        show_response_record: v.showResponseRecord,
         default_interview_minutes: v.defaultInterviewMinutes,
         // Kept empty while it's the default, so improvements to the default reach everyone.
         rejection_message: v.rejectionMessage && v.rejectionMessage !== DEFAULT_REJECTION_MESSAGE ? v.rejectionMessage : null,

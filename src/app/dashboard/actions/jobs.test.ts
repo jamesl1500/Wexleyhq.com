@@ -44,6 +44,7 @@ describe("createJob", () => {
           salary_max: 150000,
           salary_currency: "USD",
           description: "Build things.",
+          reply_within_days: null,
           form_schema: { questions: [{ id: "years_of_go", label: "Years of Go?", type: "number", required: true, ai_fillable: true }] },
           org_id: ORG_A,
           slug: "senior-backend-engineer",

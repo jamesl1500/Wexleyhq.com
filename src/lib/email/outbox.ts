@@ -30,7 +30,7 @@ export type EmailToQueue = {
   idempotencyKey: string;
   /** Hold it until then (the scheduled job sends it). Default: now. */
   sendAfter?: Date;
-  /** The application it's about, so it can be cancelled (rejection emails). */
+  /** The application it's about: lets a rejection be cancelled, and a reply be counted once it's sent. */
   applicationId?: string;
 };
 

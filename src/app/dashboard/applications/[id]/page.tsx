@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
-import { AiBadge, Card, PageHeader, Skeleton, StageBadge, buttonClass } from "@/components/dashboard/ui";
+import { AiBadge, Card, PageHeader, ReplyBadge, Skeleton, StageBadge, buttonClass } from "@/components/dashboard/ui";
 import { LocalTime } from "@/components/dashboard/motion";
 import { TypedConfirm } from "@/components/dashboard/typed-confirm";
 import { cx } from "@/components/marketing/ui";
@@ -12,11 +12,13 @@ import { describeEvent } from "@/lib/dashboard/events";
 import { firstNameOf, rejectionCategoryLabel } from "@/lib/dashboard/rejection";
 import { fileSize, formatDate, timeAgo } from "@/lib/dashboard/format";
 import { canMoveCandidates, isAdmin, isStaff } from "@/lib/dashboard/permissions";
+import { replyDate, replyDue } from "@/lib/replies";
 import { sourceLabel } from "@/lib/apply/source";
 import { getApplication, getOrgPlan, getOrgSettings, getTeamOptions } from "@/lib/dashboard/queries";
 import { planIncludes } from "@/lib/billing/plans";
 import { safeExternalUrl } from "@/lib/dashboard/schemas";
 import { deleteCandidate } from "../../actions/deletion";
+import { CandidateUpdate } from "./candidate-update";
 import { CandidateNav, CopyButton } from "./candidate-nav";
 import { InterviewsPanel } from "./interviews";
 import { Notes } from "./notes";
@@ -43,6 +45,7 @@ const EVENT_DOT: Record<string, string> = {
   "application.withdrawn": "bg-stone-500",
   "application.updated": "bg-sky-300",
   "candidate.deletion_requested": "bg-rose-400",
+  "candidate.update_sent": "bg-teal-500",
 };
 
 const LINK_LABELS: Record<string, string> = { linkedin: "LinkedIn", github: "GitHub", portfolio: "Portfolio" };
@@ -71,6 +74,8 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
   const parsed = resume?.parsed ? parsedResumeSchema.partial().safeParse(resume.parsed) : null;
   const profile = parsed?.success ? parsed.data : null;
   const now = new Date();
+  const clock = app.application_replies;
+  const reply = replyDue(clock, { kind: stage?.kind, withdrawn: Boolean(app.withdrawn_at) }, now);
   const upcoming = app.interviews.some((i) => i.scheduled_at && new Date(i.scheduled_at) > now);
 
   return (
@@ -304,6 +309,35 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
         </div>
 
         <div className="space-y-6">
+          {staff && !app.withdrawn_at && (
+            <Card className="animate-fade-up p-5">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold text-stone-950">Reply to candidate</h2>
+                {reply && <ReplyBadge reply={reply} />}
+              </div>
+              <p className="mt-1 text-sm text-stone-600">
+                {clock?.first_reply_at ? (
+                  <>
+                    First heard back on <LocalTime iso={clock.first_reply_at} />.
+                  </>
+                ) : stage?.kind === "rejected" ? (
+                  app.rejection_email ? (
+                    "Their rejection email will be their reply."
+                  ) : (
+                    "Rejected without an email, so they haven't heard back. To tell them, move them to another stage and reject them again with an email."
+                  )
+                ) : reply ? (
+                  `They were promised a reply by ${replyDate(reply.dueAt)}. An interview invite, a rejection email or an update counts.`
+                ) : (
+                  "Keep them posted while you decide."
+                )}
+              </p>
+              {stage?.kind !== "rejected" && (
+                <CandidateUpdate applicationId={app.id} candidateName={candidate?.full_name ?? "the candidate"} urgent={reply?.tone === "overdue" || reply?.tone === "soon"} />
+              )}
+            </Card>
+          )}
+
           <Card className="animate-fade-up p-5">
             <InterviewsPanel
               applicationId={app.id}
@@ -338,7 +372,7 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
                     className={cx("absolute top-1.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-white", EVENT_DOT[e.type] ?? "bg-stone-300")}
                     aria-hidden="true"
                   />
-                  <p className="text-stone-800">{describeEvent(e.type, e.payload as Record<string, unknown>)}</p>
+                  <p className="break-words whitespace-pre-line text-stone-800">{describeEvent(e.type, e.payload as Record<string, unknown>)}</p>
                   <p className="text-xs text-stone-500">
                     {e.actorName ?? "Candidate"} · {formatDate(e.created_at, now)}
                   </p>

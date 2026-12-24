@@ -93,6 +93,10 @@ export function describeEvent(type: string, payload: Payload): string {
       const parts = [...fields, ...(answers ? [answers === 1 ? "1 answer" : `${answers} answers`] : [])];
       return parts.length ? `Candidate updated their application: ${listText(parts)}` : "Candidate updated their application";
     }
+    case "candidate.update_sent": {
+      const message = str(p.message);
+      return message ? `Emailed the candidate: “${message}”` : "Emailed the candidate an update";
+    }
     case "candidate.deletion_requested":
       return "Candidate asked for their data to be deleted";
     default:

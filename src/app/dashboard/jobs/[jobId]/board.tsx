@@ -6,11 +6,12 @@ import { Alert } from "@/components/auth/form";
 import { RejectDialog, type RejectPreview, type RejectValues } from "@/components/dashboard/reject-dialog";
 import { formatLocal, useHydrated } from "@/components/dashboard/motion";
 import { useToast } from "@/components/dashboard/toast";
-import { AiBadge, Avatar, StageBadge, selectClass } from "@/components/dashboard/ui";
+import { AiBadge, Avatar, ReplyBadge, StageBadge, selectClass } from "@/components/dashboard/ui";
 import { cx } from "@/components/marketing/ui";
 import { plural, timeAgo } from "@/lib/dashboard/format";
 import { firstNameOf, rejectedToast } from "@/lib/dashboard/rejection";
 import type { StageKind } from "@/lib/dashboard/schemas";
+import { replyDue, type ReplyClock } from "@/lib/replies";
 import { moveApplication, moveApplications, rejectApplications } from "../../actions/applications";
 
 export type BoardStage = { id: string; name: string; kind: StageKind };
@@ -23,6 +24,7 @@ export type BoardApplication = {
   withdrawn_at?: string | null;
   candidates: { full_name: string; email: string } | null;
   interviews?: { scheduled_at: string | null }[];
+  application_replies?: ReplyClock | null;
 };
 
 type Sort = "newest" | "oldest" | "waiting";
@@ -211,9 +213,17 @@ export function Board({
     byStage.get(a.stage_id)?.push(a);
   }
   const stamp = (a: BoardApplication) => a.updated_at ?? a.created_at;
+  // Overdue replies come first, longest overdue at the top, whatever the sort.
+  const lateSince = (a: BoardApplication) => {
+    const reply = replyDue(a.application_replies, { kind: stages.find((s) => s.id === a.stage_id)?.kind, withdrawn: Boolean(a.withdrawn_at) }, nowDate);
+    return reply?.tone === "overdue" ? Date.parse(reply.dueAt) : Infinity;
+  };
+  const late = new Map(optimistic.map((a) => [a.id, lateSince(a)]));
   for (const list of byStage.values()) {
     list.sort((a, b) =>
-      sort === "newest"
+      late.get(a.id) !== late.get(b.id)
+        ? late.get(a.id)! - late.get(b.id)!
+        : sort === "newest"
         ? b.created_at.localeCompare(a.created_at)
         : sort === "oldest"
           ? a.created_at.localeCompare(b.created_at)
@@ -463,6 +473,7 @@ function Card({
   const since = a.updated_at ?? a.created_at;
   const daysInStage = Math.max(0, Math.floor((now.getTime() - new Date(since).getTime()) / DAY));
   const stale = !CLOSED_KINDS.includes(stage.kind) && daysInStage >= STALE_AFTER_DAYS;
+  const reply = replyDue(a.application_replies, { kind: stage.kind, withdrawn: Boolean(a.withdrawn_at) }, now);
   const nextInterview = (a.interviews ?? [])
     .map((i) => i.scheduled_at)
     .filter((t): t is string => !!t && new Date(t) >= now)
@@ -525,8 +536,9 @@ function Card({
         </div>
       </div>
 
-      {(nextInterview || stale) && (
+      {(nextInterview || stale || reply) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
+          {reply && <ReplyBadge reply={reply} />}
           {nextInterview && (
             <span className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 text-[0.6875rem] font-medium text-brand-700">
               <svg viewBox="0 0 20 20" fill="none" className="size-3" aria-hidden="true">

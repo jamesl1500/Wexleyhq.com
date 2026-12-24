@@ -156,6 +156,7 @@ describe("workspace", () => {
       intro: " We build boats. ",
       accent: "teal",
       showSalary: false,
+      showResponseRecord: true,
       defaultInterviewMinutes: "60",
     };
     expect(await updateWorkspaceSettings(input)).toEqual({ saved: true });
@@ -167,7 +168,7 @@ describe("workspace", () => {
           {
             name: "Harbor Labs",
             branding: { accent: "teal", intro: "We build boats.", website: "https://harbor.dev/", logo_path: null, cover_path: null },
-            settings: { show_salary: false, default_interview_minutes: 60, rejection_message: null },
+            settings: { show_salary: false, show_response_record: true, default_interview_minutes: 60, rejection_message: null },
           },
         ],
       ],

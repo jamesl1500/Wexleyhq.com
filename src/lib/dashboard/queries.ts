@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { isPlanId, type PlanId } from "@/lib/billing/plans";
 import { readFormSchema } from "@/lib/jobs/form-schema";
+import { readResponseRecord, type ResponseRecord } from "@/lib/replies";
 import { createClient } from "@/lib/supabase/server";
 import { isCandidateEvent } from "./events";
 import { searchTerm, type StageKind } from "./schemas";
@@ -52,6 +53,8 @@ export function readInsights(raw: unknown): Insights {
 }
 
 const STALE_DAYS = 7;
+/** Promised replies show on the overview from this many days before they're due. */
+const REPLY_SOON_DAYS = 2;
 const ACTIVE_KINDS: StageKind[] = ["applied", "screen", "interview", "offer"];
 
 export async function getOverview(orgId: string) {
@@ -60,7 +63,9 @@ export async function getOverview(orgId: string) {
   const weekAhead = new Date(now.getTime() + 7 * 86_400_000).toISOString();
   const staleBefore = new Date(now.getTime() - STALE_DAYS * 86_400_000).toISOString();
 
-  const [stats, recent, insights, upcoming, stale, activity] = await Promise.all([
+  const replyBefore = new Date(now.getTime() + REPLY_SOON_DAYS * 86_400_000).toISOString();
+
+  const [stats, recent, insights, upcoming, stale, activity, replies] = await Promise.all([
     supabase.rpc("org_overview", { p_org: orgId }),
     supabase
       .from("applications")
@@ -92,6 +97,20 @@ export async function getOverview(orgId: string) {
       .eq("org_id", orgId)
       .order("created_at", { ascending: false })
       .limit(8),
+    // Promised replies that are late or nearly due, on any job: closing one doesn't cancel the promise.
+    supabase
+      .from("application_replies")
+      .select(
+        "due_at, first_reply_at, applications!inner(id, withdrawn_at, candidates(full_name), jobs(title), pipeline_stages!inner(name, kind))",
+        { count: "exact" },
+      )
+      .eq("org_id", orgId)
+      .is("first_reply_at", null)
+      .lt("due_at", replyBefore)
+      .is("applications.withdrawn_at", null)
+      .in("applications.pipeline_stages.kind", ACTIVE_KINDS)
+      .order("due_at")
+      .limit(5),
   ]);
 
   const row = check(stats)?.[0];
@@ -110,6 +129,8 @@ export async function getOverview(orgId: string) {
     insights: readInsights(check(insights)),
     upcoming: upcomingRows.map((i) => ({ ...i, interviewerNames: i.interviewer_ids.map((id) => people.get(id) ?? "Teammate") })),
     stale: check(stale) ?? [],
+    replies: check(replies) ?? [],
+    repliesTotal: replies.count ?? 0,
     activity: events.map((e) => ({ ...e, actorName: eventActor(e, people) })),
   };
 }
@@ -130,7 +151,7 @@ export async function getJob(orgId: string, jobId: string) {
     await supabase
       .from("jobs")
       .select(
-        "id, title, slug, status, department, location, remote_type, employment_type, salary_min, salary_max, salary_currency, description, form_schema, published_at, updated_at",
+        "id, title, slug, status, department, location, remote_type, employment_type, salary_min, salary_max, salary_currency, description, reply_within_days, form_schema, published_at, updated_at",
       )
       .eq("org_id", orgId)
       .eq("id", jobId)
@@ -151,7 +172,7 @@ export async function getBoard(orgId: string, jobId: string) {
     supabase.from("pipeline_stages").select("id, name, kind, position").eq("org_id", orgId).eq("job_id", jobId).order("position"),
     supabase
       .from("applications")
-      .select("id, stage_id, created_at, updated_at, source, ai_prefilled_fields, withdrawn_at, candidates(full_name, email), interviews(scheduled_at)")
+      .select("id, stage_id, created_at, updated_at, source, ai_prefilled_fields, withdrawn_at, candidates(full_name, email), interviews(scheduled_at), application_replies(due_at, first_reply_at)")
       .eq("org_id", orgId)
       .eq("job_id", jobId)
       .order("created_at", { ascending: false })
@@ -181,6 +202,7 @@ export async function getApplication(orgId: string, applicationId: string) {
         `id, job_id, candidate_id, stage_id, answers, ai_prefilled_fields, source, rejected_reason, rejection_category, rejection_visible_at, rejection_email, withdrawn_at, withdrawn_reason, created_at, updated_at,
          candidates(id, full_name, email, phone, location, links, deletion_requested_at),
          jobs(id, title, form_schema),
+         application_replies(due_at, first_reply_at),
          resumes(id, file_name, mime_type, size_bytes, parsed, parse_status)`,
       )
       .eq("org_id", orgId)
@@ -427,6 +449,12 @@ export async function getOrgSettings(orgId: string) {
   if (!row) return null;
   const { branding, settings, ...rest } = row;
   return { ...rest, branding: readBranding(branding, rest.id), settings: readWorkspaceSettings(settings) };
+}
+
+/** The figures the careers page shows when the workspace turns them on. Read-only for everyone. */
+export async function getResponseRecord(orgId: string): Promise<ResponseRecord> {
+  const supabase = await createClient();
+  return readResponseRecord(check(await supabase.rpc("org_response_record", { p_org: orgId }))?.[0]);
 }
 
 /** Billing state and plan usage. billing_accounts is readable by admins only (RLS). */

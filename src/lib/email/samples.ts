@@ -1,8 +1,10 @@
 import { DEFAULT_REJECTION_MESSAGE } from "@/lib/dashboard/rejection";
 import { site } from "@/lib/marketing/site";
+import { DEFAULT_UPDATE } from "@/lib/replies";
 import {
   applicationReceived,
   applicationRejected,
+  applicationUpdate,
   applicationWithdrawn,
   deletionRequested,
   interviewCancelled,
@@ -130,6 +132,18 @@ export const EMAIL_SAMPLES: Record<string, { label: string; render: () => Render
         note: "Any weekday after 3pm Eastern next week works.\nThursday morning is also fine.",
         accent: "#4f46e5",
         applicationUrl: `${site.url}/dashboard/applications/sample`,
+      }),
+  },
+  application_update: {
+    label: "Candidate: update from the team",
+    render: () =>
+      applicationUpdate({
+        candidateName: "Ada Lovelace",
+        orgName: "Northwind Labs",
+        jobTitle: "Senior Backend Engineer",
+        message: DEFAULT_UPDATE,
+        accent: "#4f46e5",
+        portalUrl: `${site.url}/candidate/applications/sample`,
       }),
   },
   application_withdrawn: {

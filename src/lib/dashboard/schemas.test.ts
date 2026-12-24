@@ -153,6 +153,7 @@ describe("question ids and form_schema", () => {
         { id: "stack", label: "Preferred stack", type: "single_select", required: true, aiFillable: false, options: "Go\nRust" },
       ],
       demographics: { fields: ["gender", "veteran_status"], requireResponse: true },
+      replyWithinDays: "7" as const,
     };
     const parsed = jobSchema.parse(input);
     const stored = {
@@ -165,6 +166,7 @@ describe("question ids and form_schema", () => {
       salary_max: parsed.salaryMax,
       salary_currency: parsed.salaryCurrency,
       description: parsed.description,
+      reply_within_days: parsed.replyWithinDays,
       form: formSchemaSchema.parse(toFormSchema(parsed.questions, parsed.demographics)),
     };
     expect(toJobInput(stored)).toEqual({ ...input, location: "" });
@@ -178,6 +180,15 @@ describe("question ids and form_schema", () => {
       toJobInput({ ...job, department: null, location: null, remote_type: null, employment_type: null, salary_min: null, salary_max: null, salary_currency: "XYZ" })
         .salaryCurrency,
     ).toBe("USD");
+  });
+});
+
+describe("reply promise", () => {
+  it("is none unless chosen from the list", () => {
+    expect(jobSchema.parse(base).replyWithinDays).toBeNull();
+    expect(jobSchema.parse({ ...base, replyWithinDays: "" }).replyWithinDays).toBeNull();
+    expect(jobSchema.parse({ ...base, replyWithinDays: "7" }).replyWithinDays).toBe(7);
+    expect(jobSchema.safeParse({ ...base, replyWithinDays: "30" }).success).toBe(false);
   });
 });
 

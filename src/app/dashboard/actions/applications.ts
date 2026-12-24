@@ -6,7 +6,8 @@ import { toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
 import { actionContext } from "@/lib/dashboard/context";
 import { DEFAULT_TIMING, rejectSchema, rejectionSendAt, type RejectionTiming } from "@/lib/dashboard/rejection";
 import { CANDIDATE_STAGE_KINDS, moveSchema, noteSchema } from "@/lib/dashboard/schemas";
-import { notifyApplicationsRejected } from "@/lib/email/notify";
+import { notifyApplicationsRejected, sendApplicationUpdate } from "@/lib/email/notify";
+import { MAX_UPDATE } from "@/lib/replies";
 import { createClient } from "@/lib/supabase/server";
 
 export type ApplicationActionResult = { error?: string; fieldErrors?: FieldErrors };
@@ -115,6 +116,52 @@ export async function moveApplications(input: unknown): Promise<BulkMoveResult> 
   }
   refresh();
   return { moved: (data ?? []) as string[] };
+}
+
+const updateSchema = z.object({
+  applicationId: z.uuid(),
+  message: z.string().trim().min(1, "Write a message first").max(MAX_UPDATE, "Use 1,000 characters or fewer"),
+});
+
+/** Email the candidate a short update, and keep a copy in the activity log. */
+export async function sendCandidateUpdate(input: unknown): Promise<ApplicationActionResult> {
+  const ctx = await actionContext("staff");
+  if ("error" in ctx) return ctx;
+
+  const parsed = updateSchema.safeParse(input);
+  if (!parsed.success) return { fieldErrors: toFieldErrors(parsed.error) };
+  const { applicationId, message } = parsed.data;
+
+  const supabase = await createClient();
+  // The email is sent with the admin client, so check here, under RLS, that this is their candidate.
+  const { data: app, error } = await supabase
+    .from("applications")
+    .select("id, withdrawn_at, pipeline_stages(kind)")
+    .eq("org_id", ctx.org.orgId)
+    .eq("id", applicationId)
+    .maybeSingle();
+  if (error) {
+    console.error("candidate update lookup failed", error);
+    return { error: "We couldn't send that. Please try again." };
+  }
+  if (!app) return { error: "That candidate no longer exists. Refresh and try again." };
+  if (app.withdrawn_at) return { error: "They've withdrawn, so there's nothing to update them on." };
+  if (app.pipeline_stages?.kind === "rejected") return { error: "They've been rejected. Move them to another stage first." };
+
+  if (!(await sendApplicationUpdate(applicationId, message, ctx.user.id))) {
+    return { error: "We couldn't send that. If you just sent the same message, it's already on its way." };
+  }
+  const { error: logError } = await supabase.from("application_events").insert({
+    org_id: ctx.org.orgId,
+    application_id: applicationId,
+    actor_id: ctx.user.id,
+    type: "candidate.update_sent",
+    payload: { message },
+  });
+  // The email is already on its way; don't invite a second one.
+  if (logError) console.error("log candidate update failed", logError);
+  refresh();
+  return {};
 }
 
 export async function addNote(input: unknown): Promise<ApplicationActionResult> {

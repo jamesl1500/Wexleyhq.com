@@ -8,9 +8,13 @@ vi.mock("next/navigation", () => mocks.navigation());
 vi.mock("next/cache", () => mocks.cache());
 vi.mock("@/lib/supabase/server", () => mocks.supabase());
 const notifyApplicationsRejected = vi.fn();
-vi.mock("@/lib/email/notify", () => ({ notifyApplicationsRejected: (...a: unknown[]) => notifyApplicationsRejected(...a) }));
+const sendApplicationUpdate = vi.fn();
+vi.mock("@/lib/email/notify", () => ({
+  notifyApplicationsRejected: (...a: unknown[]) => notifyApplicationsRejected(...a),
+  sendApplicationUpdate: (...a: unknown[]) => sendApplicationUpdate(...a),
+}));
 
-const { addNote, deleteNote, moveApplication, moveApplications, rejectApplications } = await import("./applications");
+const { addNote, deleteNote, moveApplication, moveApplications, rejectApplications, sendCandidateUpdate } = await import("./applications");
 const APP_2 = "0b6f1a2c-3d4e-4f50-8a61-7b8c9d0e1f2a";
 const DAY = 86_400_000;
 const NOTE = "72d2f1b5-8394-45c6-9012-7d8e9fa0b1c2";
@@ -18,6 +22,47 @@ const NOTE = "72d2f1b5-8394-45c6-9012-7d8e9fa0b1c2";
 beforeEach(() => {
   resetState();
   notifyApplicationsRejected.mockReset();
+  sendApplicationUpdate.mockReset().mockResolvedValue(true);
+});
+
+describe("sendCandidateUpdate", () => {
+  const found = (over: object = {}) => {
+    state.db = createQueryMock({ applications: { data: { id: APP, withdrawn_at: null, pipeline_stages: { kind: "screen" }, ...over } } });
+  };
+
+  it("emails the candidate and logs what was said", async () => {
+    found();
+    expect(await sendCandidateUpdate({ applicationId: APP, message: "  Still reading.  " })).toEqual({});
+    expect(sendApplicationUpdate).toHaveBeenCalledWith(APP, "Still reading.", USER);
+    expect(state.db.calls[0].ops).toContainEqual(["eq", ["org_id", ORG_A]]);
+    const log = state.db.calls.find((c) => c.table === "application_events")!;
+    expect(log.ops[0]).toEqual(["insert", [expect.objectContaining({ actor_id: USER, type: "candidate.update_sent", payload: { message: "Still reading." } })]]);
+  });
+
+  it.each([
+    ["withdrawn", { withdrawn_at: "2026-01-01T00:00:00Z" }],
+    ["rejected", { pipeline_stages: { kind: "rejected" } }],
+  ])("doesn't email someone who's %s", async (_, over) => {
+    found(over);
+    expect((await sendCandidateUpdate({ applicationId: APP, message: "Hi" })).error).toBeTruthy();
+    expect(sendApplicationUpdate).not.toHaveBeenCalled();
+  });
+
+  it("doesn't email candidates RLS hides, or for interviewers, or with nothing to say", async () => {
+    expect((await sendCandidateUpdate({ applicationId: APP, message: "Hi" })).error).toMatch(/no longer exists/);
+    found();
+    expect((await sendCandidateUpdate({ applicationId: APP, message: "   " })).fieldErrors).toHaveProperty("message");
+    asRole("interviewer");
+    expect((await sendCandidateUpdate({ applicationId: APP, message: "Hi" })).error).toBeTruthy();
+    expect(sendApplicationUpdate).not.toHaveBeenCalled();
+  });
+
+  it("says so, and logs nothing, when the email wasn't queued", async () => {
+    found();
+    sendApplicationUpdate.mockResolvedValue(false);
+    expect((await sendCandidateUpdate({ applicationId: APP, message: "Hi" })).error).toMatch(/couldn't send/);
+    expect(state.db.calls.some((c) => c.table === "application_events")).toBe(false);
+  });
 });
 
 describe("moveApplication", () => {

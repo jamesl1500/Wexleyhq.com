@@ -297,6 +297,8 @@ describe("notifySlotsOffered", () => {
     expect(email.to).toBe("ada@example.com");
     expect(email.replyTo).toBe("creator@acme.co");
     expect(email.idempotencyKey).toBe("interview.slots:iv1");
+    // Without it, the reply isn't counted.
+    expect(email.applicationId).toBe("app1");
     expect(email.email.text).toContain("December 15, 2026 at 2:00 PM EST");
     expect(email.email.text).toContain("/candidate/applications/app1");
   });

@@ -37,6 +37,7 @@ export const workspaceSettingsSchema = z.object({
   intro: z.string().trim().max(600, "Use 600 characters or fewer"),
   accent: z.enum(ACCENTS.map((a) => a.value) as [Accent, ...Accent[]]),
   showSalary: z.boolean(),
+  showResponseRecord: z.boolean().optional().default(false),
   defaultInterviewMinutes: z.coerce
     .number()
     .refine((n) => (INTERVIEW_DURATIONS as readonly number[]).includes(n), "Choose a length from the list"),
@@ -90,7 +91,7 @@ export function brandingImageUrl(path: string | null): string | null {
   if (!path || !base) return null;
   return `${base.replace(/\/$/, "")}/storage/v1/object/public/${BRANDING_BUCKET}/${path}`;
 }
-export type WorkspaceSettings = { showSalary: boolean; defaultInterviewMinutes: number; rejectionMessage: string };
+export type WorkspaceSettings = { showSalary: boolean; showResponseRecord: boolean; defaultInterviewMinutes: number; rejectionMessage: string };
 
 const obj = (raw: unknown): Record<string, unknown> =>
   raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -115,6 +116,8 @@ export function readWorkspaceSettings(raw: unknown): WorkspaceSettings {
   const minutes = Number(s.default_interview_minutes);
   return {
     showSalary: s.show_salary !== false,
+    // Off until an admin chooses to publish it.
+    showResponseRecord: s.show_response_record === true,
     defaultInterviewMinutes: (INTERVIEW_DURATIONS as readonly number[]).includes(minutes) ? minutes : 45,
     rejectionMessage: readRejectionMessage(s.rejection_message),
   };

@@ -17,6 +17,7 @@ import {
   type JobOutput,
 } from "@/lib/dashboard/schemas";
 import { UPGRADE_NOTE } from "@/lib/billing/plans";
+import { REPLY_PROMISES } from "@/lib/replies";
 import { applyServerErrors } from "@/lib/hooks/use-server-errors";
 import { DEMOGRAPHIC_FIELDS, DEMOGRAPHIC_QUESTIONS } from "@/lib/jobs/demographics";
 import type { JobActionResult } from "../actions/jobs";
@@ -77,6 +78,7 @@ export const emptyJob: JobInput = {
   salaryMax: "",
   salaryCurrency: "USD",
   description: "",
+  replyWithinDays: "",
   questions: [],
   demographics: { fields: [], requireResponse: false },
 };
@@ -170,6 +172,25 @@ export function JobForm({
           error={errors.description?.message}
           {...register("description")}
         />
+      </Section>
+
+      <Section
+        title="Reply promise"
+        description="Tell candidates when they'll hear back. It's shown on the posting and in their confirmation, and your team sees a countdown."
+      >
+        <div>
+          <Select label="Candidates hear back" error={errors.replyWithinDays?.message} {...register("replyWithinDays")}>
+            <option value="">No promise</option>
+            {REPLY_PROMISES.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </Select>
+          <p className="mt-1.5 text-sm text-stone-500">
+            An interview invite, a rejection email or an update you send all count. Changing this only affects new applicants.
+          </p>
+        </div>
       </Section>
 
       <Section

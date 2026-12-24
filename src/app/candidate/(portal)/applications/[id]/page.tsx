@@ -15,12 +15,13 @@ import {
   canRespond,
   canWithdraw,
   isClosed,
+  promiseCopy,
   splitInterviews,
   type PortalDetail,
   type PortalInterview,
 } from "@/lib/portal/model";
 import { portalApplicationPath } from "@/lib/portal/paths";
-import { getDeletionRequestedAt, getPortalApplication } from "@/lib/portal/queries";
+import { getDeletionRequestedAt, getPortalApplication, getReplyPromises } from "@/lib/portal/queries";
 import { InterviewResponse } from "./interview-response";
 import { RequestDeletion } from "./request-deletion";
 import { SlotPicker } from "./slot-picker";
@@ -42,7 +43,8 @@ async function Application({ params, searchParams }: Pick<Props, "params" | "sea
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const app = await getPortalApplication(id);
   if (!app) notFound();
-  const deletionRequestedAt = await getDeletionRequestedAt(app.id);
+  const [deletionRequestedAt, promises] = await Promise.all([getDeletionRequestedAt(app.id), getReplyPromises()]);
+  const reply = promiseCopy(promises.get(app.id), app.status, app.org.name);
   const editable = canEdit(app.status);
   const editHref = `${portalApplicationPath(app.id)}/edit`;
 
@@ -84,6 +86,7 @@ async function Application({ params, searchParams }: Pick<Props, "params" | "sea
           <StatusPill status={app.status} />
         </div>
         <p className="mt-3 text-stone-800">{copy.body}</p>
+        {reply && <p className={cx("mt-2 text-sm font-medium", reply.late ? "text-amber-800" : "text-stone-950")}>{reply.text}.</p>}
         <div className="mt-5">
           <ProgressTracker status={app.status} />
         </div>

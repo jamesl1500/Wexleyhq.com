@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REPLY_PROMISES } from "@/lib/replies";
 import { DEMOGRAPHIC_FIELDS, demographicsConfigSchema } from "@/lib/jobs/demographics";
 import { isTimeZone } from "@/lib/time-zone";
 import { ASSIGNABLE_ROLES } from "./permissions";
@@ -99,6 +100,11 @@ export const jobSchema = z
     salaryMin: money,
     salaryMax: money,
     salaryCurrency: z.enum(CURRENCIES),
+    /** "" means no promise. */
+    replyWithinDays: z
+      .enum(["", ...REPLY_PROMISES.map((p) => p.value)])
+      .default("")
+      .transform((v) => (v === "" ? null : Number(v))),
     description: z.string().trim().max(20000, "Use 20,000 characters or fewer"),
     questions: z.array(questionInput).max(50, "Up to 50 questions"),
     demographics: z

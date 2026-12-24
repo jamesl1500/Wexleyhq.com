@@ -42,14 +42,15 @@ describe("readBranding", () => {
 
 describe("readWorkspaceSettings", () => {
   it("shows salaries and uses 45 minutes by default", () => {
-    const defaults = { showSalary: true, defaultInterviewMinutes: 45, rejectionMessage: DEFAULT_REJECTION_MESSAGE };
+    const defaults = { showSalary: true, showResponseRecord: false, defaultInterviewMinutes: 45, rejectionMessage: DEFAULT_REJECTION_MESSAGE };
     expect(readWorkspaceSettings(undefined)).toEqual(defaults);
     expect(readWorkspaceSettings({ default_interview_minutes: 17, rejection_message: "   " })).toEqual(defaults);
   });
 
   it("reads stored settings", () => {
-    expect(readWorkspaceSettings({ show_salary: false, default_interview_minutes: 60, rejection_message: " Thanks, {first_name}. " })).toEqual({
+    expect(readWorkspaceSettings({ show_salary: false, show_response_record: true, default_interview_minutes: 60, rejection_message: " Thanks, {first_name}. " })).toEqual({
       showSalary: false,
+      showResponseRecord: true,
       defaultInterviewMinutes: 60,
       rejectionMessage: "Thanks, {first_name}.",
     });
