@@ -283,7 +283,7 @@ export function Board({
         <div
           role="region"
           aria-label="Selected candidates"
-          className="sticky top-2 z-10 mb-3 flex animate-fade-in flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-900 px-3 py-2 text-sm text-white shadow-lg"
+          className="sticky top-2 z-10 mb-3 flex min-h-11 animate-fade-in flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-900 px-3 py-2 text-sm text-white shadow-lg"
         >
           <span className="font-medium" role="status">
             {plural(selectedApps.length, "candidate")} selected
@@ -323,7 +323,8 @@ export function Board({
         </div>
       ) : (
         canMove && (
-          <p className="mb-3 hidden text-xs text-stone-500 sm:block">
+          // As tall as the selection bar, so ticking a card doesn't push the board down.
+          <p className="mb-3 hidden min-h-11 items-center text-xs text-stone-500 sm:flex">
             Drag cards between columns, or use the stage menu on each card. Tick cards to move or reject several at once.
           </p>
         )
@@ -399,7 +400,7 @@ export function Board({
                   <li
                     className={cx(
                       "rounded-lg border border-dashed px-2 py-6 text-center text-xs transition-colors",
-                      isOver ? "border-brand-300 text-brand-600" : "border-transparent text-stone-400",
+                      isOver ? "border-brand-300 text-brand-600" : "border-transparent text-stone-500",
                     )}
                   >
                     {isOver ? "Drop here" : term ? "No matches" : "No candidates"}
@@ -474,10 +475,10 @@ function Card({
       onDragEnd={canMove ? onDragEnd : undefined}
       style={{ animationDelay: `${Math.min(index, 10) * 30}ms` } as CSSProperties}
       className={cx(
-        "group animate-card-in rounded-lg bg-white p-3 shadow-xs ring-1 ring-stone-200 transition duration-200",
-        canMove && "cursor-grab hover:-translate-y-0.5 hover:shadow-md hover:ring-stone-300 active:cursor-grabbing",
+        "group animate-card-in rounded-lg bg-white p-3 shadow-xs transition duration-200",
+        canMove && "cursor-grab hover:shadow-md active:cursor-grabbing",
         dragging && "scale-[0.98] opacity-40",
-        selected && "ring-2 ring-brand-500",
+        selected ? "ring-2 ring-brand-500" : cx("ring-1 ring-stone-200", canMove && "hover:ring-stone-300"),
       )}
     >
       <div className="flex items-start gap-2.5">
@@ -547,11 +548,13 @@ function Card({
       )}
 
       <div className="mt-2.5 flex items-center justify-between gap-2">
-        <span className="text-xs text-stone-400">Applied {timeAgo(a.created_at, now)}</span>
+        <span className="text-xs text-stone-500">Applied {timeAgo(a.created_at, now)}</span>
         {canMove && (
           <select
             aria-label={`Move ${a.candidates?.full_name ?? "candidate"} to stage`}
             value={a.stage_id}
+            // A change made before hydration would be silently lost.
+            disabled={!hydrated}
             onChange={(e) => onMove(e.target.value)}
             className={cx(selectClass, "h-7 max-w-36 pr-7 pl-2 text-xs")}
           >

@@ -46,7 +46,7 @@ describe("small formatters", () => {
 
 describe("describeEvent", () => {
   it("describes submissions", () => {
-    expect(describeEvent("application.submitted", { source: "careers_page" })).toBe("Applied via careers_page");
+    expect(describeEvent("application.submitted", { source: "careers_page" })).toBe("Applied via Careers page");
     expect(describeEvent("application.submitted", {})).toBe("Applied");
   });
 

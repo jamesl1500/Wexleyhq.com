@@ -180,7 +180,7 @@ export function CommandPalette({ commands, canSearch }: { commands: PaletteComma
             const header = item.group !== items[i - 1]?.group ? item.group : null;
             return (
               <li key={item.id} role="presentation">
-                {header && <p className="px-3 pt-2 pb-1 text-xs font-medium text-stone-400">{header}</p>}
+                {header && <p className="px-3 pt-2 pb-1 text-xs font-medium text-stone-500">{header}</p>}
                 <div
                   id={`${listId}-${item.id}`}
                   role="option"

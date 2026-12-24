@@ -12,6 +12,7 @@ import { describeEvent } from "@/lib/dashboard/events";
 import { firstNameOf, rejectionCategoryLabel } from "@/lib/dashboard/rejection";
 import { fileSize, formatDate, timeAgo } from "@/lib/dashboard/format";
 import { canMoveCandidates, isAdmin, isStaff } from "@/lib/dashboard/permissions";
+import { sourceLabel } from "@/lib/apply/source";
 import { getApplication, getOrgPlan, getOrgSettings, getTeamOptions } from "@/lib/dashboard/queries";
 import { planIncludes } from "@/lib/billing/plans";
 import { safeExternalUrl } from "@/lib/dashboard/schemas";
@@ -85,7 +86,7 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
         description={
           <>
             Applied for <span className="font-medium text-stone-800">{app.job?.title}</span> {timeAgo(app.created_at, now)}
-            {app.source ? ` via ${app.source}` : ""}
+            {app.source ? ` via ${sourceLabel(app.source)}` : ""}
           </>
         }
         actions={

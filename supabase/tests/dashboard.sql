@@ -142,7 +142,7 @@ begin
   reset role;
 
   -- ---- Grants -----------------------------------------------------------------------
-  if has_function_privilege('anon', 'public.move_application(uuid, uuid, text)', 'execute')
+  if has_function_privilege('anon', 'public.move_application(uuid, uuid, text, text, timestamptz, boolean)', 'execute')
      or has_function_privilege('anon', 'public.org_directory(uuid)', 'execute')
      or has_function_privilege('anon', 'public.job_summaries(uuid)', 'execute')
      or has_function_privilege('anon', 'public.org_overview(uuid)', 'execute')

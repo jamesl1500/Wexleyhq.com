@@ -1,3 +1,4 @@
+import { sourceLabel } from "@/lib/apply/source";
 import { rejectionCategoryLabel } from "./rejection";
 
 /** Turn audit-trail events into readable lines for the activity timeline. */
@@ -47,7 +48,7 @@ export function describeEvent(type: string, payload: Payload): string {
   switch (type) {
     case "application.submitted": {
       const source = str(p.source);
-      return source ? `Applied via ${source}` : "Applied";
+      return source ? `Applied via ${sourceLabel(source)}` : "Applied";
     }
     case "stage_changed": {
       const to = str(p.to) ?? "another stage";
