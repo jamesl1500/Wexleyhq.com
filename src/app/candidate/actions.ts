@@ -136,6 +136,20 @@ export async function requestDataDeletion(applicationId: string): Promise<Portal
   return {};
 }
 
+/** Say yes or no to hearing about other roles at the company behind an application. */
+export async function setFutureRoles(applicationId: string, open: boolean): Promise<PortalResult> {
+  if (!z.uuid().safeParse(applicationId).success || typeof open !== "boolean") return { error: "We couldn't find that application." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("portal_set_future_roles", { p_application: applicationId, p_open: open });
+  if (error) {
+    if (error.hint === "not_offered") return { error: "This isn't available for this application." };
+    return { error: portalError(error, "We couldn't save that. Please try again.") };
+  }
+  refresh();
+  return {};
+}
+
 /**
  * Save changes to an application. Answers are checked against the job's questions
  * here, with the same rules as applying; the database function re-checks the basics

@@ -10,6 +10,7 @@ import { parsedResumeSchema } from "@/lib/resume/schema";
 import { requireRole } from "@/lib/dashboard/context";
 import { describeEvent } from "@/lib/dashboard/events";
 import { firstNameOf, rejectionCategoryLabel } from "@/lib/dashboard/rejection";
+import { ratedCriteria } from "@/lib/dashboard/feedback";
 import { fileSize, formatDate, timeAgo } from "@/lib/dashboard/format";
 import { canMoveCandidates, isAdmin, isStaff } from "@/lib/dashboard/permissions";
 import { replyDate, replyDue } from "@/lib/replies";
@@ -25,6 +26,8 @@ import { Notes } from "./notes";
 import { StageControl } from "./stage-control";
 
 export const metadata = { title: "Candidate" };
+/** Drafting feedback from the reject dialog can take a while. */
+export const maxDuration = 60;
 
 export default function ApplicationPage({ params }: PageProps<"/dashboard/applications/[id]">) {
   return (
@@ -46,6 +49,7 @@ const EVENT_DOT: Record<string, string> = {
   "application.updated": "bg-sky-300",
   "candidate.deletion_requested": "bg-rose-400",
   "candidate.update_sent": "bg-teal-500",
+  "candidate.second_look": "bg-teal-500",
 };
 
 const LINK_LABELS: Record<string, string> = { linkedin: "LinkedIn", github: "GitHub", portfolio: "Portfolio" };
@@ -102,6 +106,7 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
                 candidateName={candidate?.full_name ?? null}
                 currentStageId={app.stage_id}
                 stages={app.stages}
+                rated={ratedCriteria(app.interviews.flatMap((i) => i.scorecards))}
                 preview={
                   settings && app.job
                     ? {
@@ -173,6 +178,14 @@ async function Application({ params }: { params: PageProps<"/dashboard/applicati
                 </>
               )}
             </p>
+          )}
+          {app.rejection_feedback && (
+            <details>
+              <summary className="cursor-pointer font-medium">
+                Feedback in the email{app.rejection_feedback_ai ? " (drafted with AI, approved by your team)" : ""}
+              </summary>
+              <p className="mt-1 max-w-prose break-words whitespace-pre-line text-stone-800">{app.rejection_feedback}</p>
+            </details>
           )}
         </div>
       )}

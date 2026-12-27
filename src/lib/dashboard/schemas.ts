@@ -3,7 +3,7 @@ import { REPLY_PROMISES } from "@/lib/replies";
 import { DEMOGRAPHIC_FIELDS, demographicsConfigSchema } from "@/lib/jobs/demographics";
 import { isTimeZone } from "@/lib/time-zone";
 import { ASSIGNABLE_ROLES } from "./permissions";
-import { rejectionFields } from "./rejection";
+import { MAX_FEEDBACK, rejectionFields } from "./rejection";
 
 /**
  * Validation for dashboard forms, shared by react-hook-form in the browser and
@@ -137,6 +137,10 @@ export const moveSchema = z.object({
   /** Only used when the stage is a Rejected stage. */
   category: rejectionFields.category.optional(),
   timing: rejectionFields.timing.optional(),
+  /** A note about their interviews, sent inside the rejection email. */
+  feedback: z.string().trim().max(MAX_FEEDBACK, `Use ${MAX_FEEDBACK.toLocaleString("en-US")} characters or fewer`).optional(),
+  /** AI drafted it (and the person rejecting approved it). */
+  feedbackAi: z.boolean().optional(),
 });
 
 export const noteSchema = z.object({

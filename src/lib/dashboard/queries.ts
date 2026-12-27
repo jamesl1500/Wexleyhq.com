@@ -6,6 +6,7 @@ import { readResponseRecord, type ResponseRecord } from "@/lib/replies";
 import { createClient } from "@/lib/supabase/server";
 import { isCandidateEvent } from "./events";
 import { searchTerm, type StageKind } from "./schemas";
+import { readSecondLook, type SecondLookPerson } from "./second-look";
 import { readBranding, readWorkspaceSettings } from "./settings";
 import { readViewFilters } from "./views";
 
@@ -172,7 +173,7 @@ export async function getBoard(orgId: string, jobId: string) {
     supabase.from("pipeline_stages").select("id, name, kind, position").eq("org_id", orgId).eq("job_id", jobId).order("position"),
     supabase
       .from("applications")
-      .select("id, stage_id, created_at, updated_at, source, ai_prefilled_fields, withdrawn_at, candidates(full_name, email), interviews(scheduled_at), application_replies(due_at, first_reply_at)")
+      .select("id, stage_id, created_at, updated_at, source, ai_prefilled_fields, withdrawn_at, candidates(full_name, email), interviews(scheduled_at, scorecards(ratings, submitted_at)), application_replies(due_at, first_reply_at)")
       .eq("org_id", orgId)
       .eq("job_id", jobId)
       .order("created_at", { ascending: false })
@@ -189,6 +190,12 @@ export async function getBoard(orgId: string, jobId: string) {
   };
 }
 
+/** Past finalists who asked to be considered again. The rules live in public.second_look(). */
+export async function getSecondLook(jobId: string): Promise<SecondLookPerson[]> {
+  const supabase = await createClient();
+  return readSecondLook(check(await supabase.rpc("second_look", { p_job: jobId })));
+}
+
 // ---------------------------------------------------------------------------
 // One application
 // ---------------------------------------------------------------------------
@@ -199,7 +206,7 @@ export async function getApplication(orgId: string, applicationId: string) {
     await supabase
       .from("applications")
       .select(
-        `id, job_id, candidate_id, stage_id, answers, ai_prefilled_fields, source, rejected_reason, rejection_category, rejection_visible_at, rejection_email, withdrawn_at, withdrawn_reason, created_at, updated_at,
+        `id, job_id, candidate_id, stage_id, answers, ai_prefilled_fields, source, rejected_reason, rejection_category, rejection_visible_at, rejection_email, rejection_feedback, rejection_feedback_ai, withdrawn_at, withdrawn_reason, created_at, updated_at,
          candidates(id, full_name, email, phone, location, links, deletion_requested_at),
          jobs(id, title, form_schema),
          application_replies(due_at, first_reply_at),

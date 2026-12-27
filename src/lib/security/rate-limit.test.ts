@@ -8,7 +8,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   },
 }));
 
-const { clientIp, ipKey, rateLimit, LIMITS } = await import("./rate-limit");
+const { clientIp, ipKey, overUserLimit, rateLimit, LIMITS } = await import("./rate-limit");
 
 const req = (headers: Record<string, string> = {}) => new Request("https://app.test/api/leads", { method: "POST", headers });
 
@@ -39,6 +39,14 @@ describe("rateLimit", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("counts signed-in people by id", async () => {
+    h.rpc.mockResolvedValue({ data: 0, error: null });
+    expect(await overUserLimit("u1", "feedback-draft")).toBe(false);
+    expect(h.rpc.mock.calls[0][1]).toMatchObject({ p_bucket: "feedback-draft", p_key: "user:u1:600" });
+    h.rpc.mockResolvedValue({ data: 30, error: null });
+    expect(await overUserLimit("u1", "feedback-draft")).toBe(true);
+  });
+
   it("counts every window for the bucket and lets the request through", async () => {
     h.rpc.mockResolvedValue({ data: 0, error: null });
     expect(await rateLimit(req({ "x-forwarded-for": "203.0.113.7" }), "leads")).toBeNull();
@@ -47,6 +55,17 @@ describe("rateLimit", () => {
     expect(fn).toBe("rate_limit_hit");
     expect(args).toMatchObject({ p_bucket: "leads", p_limit: 5, p_window_seconds: 600 });
     expect(args.p_key).not.toContain("203.0.113.7");
+  });
+
+  // Just after midnight UTC, a 10-minute and a daily window start together.
+  it("never lets two windows share a counter", async () => {
+    h.rpc.mockResolvedValue({ data: 0, error: null });
+    for (const bucket of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) {
+      h.rpc.mockClear();
+      await rateLimit(req({ "x-forwarded-for": "203.0.113.7" }), bucket);
+      const keys = h.rpc.mock.calls.map(([, args]) => args.p_key);
+      expect(new Set(keys).size).toBe(LIMITS[bucket].length);
+    }
   });
 
   it("answers 429 with the longest Retry-After when a window is full", async () => {

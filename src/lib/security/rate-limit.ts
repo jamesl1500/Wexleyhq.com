@@ -31,6 +31,11 @@ export const LIMITS = {
     { limit: 5, seconds: 600 },
     { limit: 20, seconds: 86_400 },
   ],
+  /** Counted per signed-in person, not per IP. Each one is a paid Claude call. */
+  "feedback-draft": [
+    { limit: 20, seconds: 600 },
+    { limit: 100, seconds: 86_400 },
+  ],
 } satisfies Record<string, Window[]>;
 
 export type Bucket = keyof typeof LIMITS;
@@ -54,18 +59,39 @@ export function ipKey(ip: string): string {
  * response with Retry-After when any window is exceeded, or null to go ahead.
  */
 export async function rateLimit(request: Request, bucket: Bucket): Promise<Response | null> {
-  const key = ipKey(clientIp(request));
+  const retryAfter = await hit(ipKey(clientIp(request)), bucket);
+  if (retryAfter === 0) return null;
+
+  const response = jsonError(429, tooManyMessage(retryAfter));
+  response.headers.set("Retry-After", String(retryAfter));
+  return response;
+}
+
+/** The same, for something a signed-in person does. True when they're over the limit. */
+export async function overUserLimit(userId: string, bucket: Bucket): Promise<boolean> {
+  return (await hit(`user:${userId}`, bucket)) > 0;
+}
+
+/** Counts one use. Returns the seconds to wait, or 0 to go ahead. */
+async function hit(key: string, bucket: Bucket): Promise<number> {
   let admin;
   try {
     admin = createAdminClient();
   } catch (err) {
     console.error("rate limit skipped", err);
-    return null;
+    return 0;
   }
 
   const results = await Promise.all(
     LIMITS[bucket].map((w) =>
-      admin.rpc("rate_limit_hit", { p_bucket: bucket, p_key: key, p_limit: w.limit, p_window_seconds: w.seconds }),
+      admin.rpc("rate_limit_hit", {
+        p_bucket: bucket,
+        // Hits are stored by window start, and just after midnight UTC every
+        // window starts at the same moment. The length keeps their counts apart.
+        p_key: `${key}:${w.seconds}`,
+        p_limit: w.limit,
+        p_window_seconds: w.seconds,
+      }),
     ),
   );
 
@@ -77,11 +103,7 @@ export async function rateLimit(request: Request, bucket: Bucket): Promise<Respo
     }
     if (typeof data === "number" && data > retryAfter) retryAfter = data;
   }
-  if (retryAfter === 0) return null;
-
-  const response = jsonError(429, tooManyMessage(retryAfter));
-  response.headers.set("Retry-After", String(retryAfter));
-  return response;
+  return retryAfter;
 }
 
 function tooManyMessage(seconds: number): string {

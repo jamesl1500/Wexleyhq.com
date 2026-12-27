@@ -12,6 +12,7 @@ import {
   interviewScheduled,
   newApplication,
   newLead,
+  secondLookInvite,
   teamInvite,
   type InterviewEmailData,
   type RenderedEmail,
@@ -55,6 +56,36 @@ export const EMAIL_SAMPLES: Record<string, { label: string; render: () => Render
         accent: "#4f46e5",
         message: DEFAULT_REJECTION_MESSAGE,
         careersUrl: `${site.url}/jobs/northwind`,
+      }),
+  },
+  application_rejected_feedback: {
+    label: "Candidate: not moving forward, with feedback",
+    render: () =>
+      applicationRejected({
+        candidateName: "Ada Lovelace",
+        orgName: "Northwind Labs",
+        jobTitle: "Senior Backend Engineer",
+        accent: "#4f46e5",
+        message: DEFAULT_REJECTION_MESSAGE,
+        careersUrl: `${site.url}/jobs/northwind`,
+        feedback: {
+          text: "You explained your trade-offs clearly, and we could follow your thinking throughout. We were looking for more depth on keeping cached data correct as it changes. Working through a few real invalidation problems would be good practice.",
+          aiDrafted: true,
+        },
+        futureRolesUrl: `${site.url}/candidate/applications/sample`,
+      }),
+  },
+  second_look_invite: {
+    label: "Candidate: invited to apply for another role",
+    render: () =>
+      secondLookInvite({
+        candidateName: "Ada Lovelace",
+        orgName: "Northwind Labs",
+        pastJobTitle: "Senior Backend Engineer",
+        jobTitle: "Platform Engineer",
+        accent: "#4f46e5",
+        jobUrl: `${site.url}/jobs/northwind/platform-engineer?source=second_look`,
+        portalUrl: `${site.url}/candidate/applications/sample`,
       }),
   },
   interview_scheduled_candidate: {

@@ -12,6 +12,7 @@ const LABELS: Record<string, string> = {
   referral: "Referral",
   indeed: "Indeed",
   glassdoor: "Glassdoor",
+  second_look: "Second look",
   unknown: "Unknown",
 };
 

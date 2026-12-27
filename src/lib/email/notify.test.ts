@@ -15,7 +15,7 @@ vi.mock("./outbox", () => ({
   },
 }));
 
-const { notifyApplicationSubmitted, notifyApplicationWithdrawn, notifyApplicationsRejected, notifyDeletionRequested, notifySlotsOffered, notifyInterviewCancelled, notifyInterviewResponse, notifyNewLead, sendInviteEmails } =
+const { notifyApplicationSubmitted, notifyApplicationWithdrawn, notifyApplicationsRejected, notifyDeletionRequested, notifySlotsOffered, notifyInterviewCancelled, notifyInterviewResponse, notifyNewLead, sendInviteEmails, sendSecondLookInvite } =
   await import("./notify");
 
 function setDb(tables: Parameters<typeof createQueryMock>[0]) {
@@ -240,7 +240,7 @@ describe("notifyDeletionRequested", () => {
 
 describe("notifyApplicationsRejected", () => {
   const at = "2026-12-11T12:00:00.000Z";
-  const rejectedApp = { ...application, withdrawn_at: null, rejection_email: true, rejection_visible_at: at };
+  const rejectedApp = { ...application, withdrawn_at: null, rejection_email: true, rejection_visible_at: at, rejection_feedback: null, rejection_feedback_ai: false, interviews: [] };
 
   it("holds the email until the rejection becomes visible, using the workspace's message", async () => {
     setDb({
@@ -262,10 +262,61 @@ describe("notifyApplicationsRejected", () => {
     expect(email.email.text).toContain("Sorry, Ada. Engineer is filled.");
   });
 
+  it("adds approved feedback, and offers future roles only to people who were interviewed", async () => {
+    const send = async (over: object) => {
+      h.queued = [];
+      setDb({
+        applications: { data: [{ ...rejectedApp, ...over }] },
+        candidates: { data: [{ id: "cand1", full_name: "Ada Lovelace", email: "ada@example.com" }] },
+        jobs: { data: [{ id: "job1", title: "Engineer" }] },
+        organizations: { data: org },
+      });
+      await notifyApplicationsRejected(["app1"]);
+      return h.queued[0].email.text;
+    };
+    const held = [{ scheduled_at: "2026-01-01T00:00:00Z" }];
+    const drafted = await send({ rejection_feedback: "Clear thinking.", rejection_feedback_ai: true, interviews: held });
+    expect(drafted).toContain("Clear thinking.");
+    expect(drafted).toContain("Drafted with help from AI");
+    expect(drafted).toContain("/candidate/applications/app1");
+    expect(await send({ rejection_feedback: "Clear thinking.", interviews: held })).not.toContain("AI");
+    const plain = await send({ interviews: [{ scheduled_at: null }, { scheduled_at: "2999-01-01T00:00:00Z" }] });
+    expect(plain).not.toContain("feedback");
+    expect(plain).not.toContain("/candidate/applications/app1");
+  });
+
   it("does nothing for an empty list", async () => {
     setDb({});
     await notifyApplicationsRejected([]);
     expect(h.queued).toHaveLength(0);
+  });
+});
+
+describe("sendSecondLookInvite", () => {
+  const ids = { jobId: "job2", candidateId: "cand1", applicationId: "app1", senderId: "creator" };
+  const tables = (candidateOrg = "org1") => ({
+    jobs: { data: { title: "Platform Engineer", slug: "platform", org_id: "org1" } },
+    candidates: { data: { full_name: "Ada Lovelace", email: "ada@example.com", org_id: candidateOrg } },
+    applications: { data: { jobs: { title: "Engineer" } } },
+    organizations: { data: org },
+    profiles: { data: [] },
+  });
+
+  it("links to the job with its source, and to where they can opt out", async () => {
+    setDb(tables());
+    expect(await sendSecondLookInvite(ids)).toBe("Platform Engineer");
+    const [email] = h.queued;
+    expect(email).toMatchObject({ template: "second_look_invite", to: "ada@example.com", replyTo: "creator@acme.co", idempotencyKey: "second_look:job2:cand1" });
+    // Not a reply to their old application, so it must not count as one.
+    expect(email.applicationId).toBeUndefined();
+    expect(email.email.text).toContain("/jobs/acme/platform?source=second_look");
+    expect(email.email.text).toContain("Stop hearing about other roles");
+  });
+
+  it("never crosses workspaces", async () => {
+    setDb(tables("org2"));
+    expect(await sendSecondLookInvite(ids)).toBeNull();
+    expect(h.queued).toEqual([]);
   });
 });
 
