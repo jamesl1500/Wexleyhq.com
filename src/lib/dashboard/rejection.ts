@@ -62,6 +62,11 @@ export type RejectInput = z.input<typeof rejectSchema>;
 // ---------------------------------------------------------------------------
 
 export const MAX_MESSAGE = 2000;
+/** The optional feedback note. Keep in step with the check on applications.rejection_feedback. */
+export const MAX_FEEDBACK = 1200;
+export const FEEDBACK_HEADING = "Some feedback from your interviews:";
+/** Candidates are told when AI helped (see /responsible-ai). */
+export const FEEDBACK_AI_NOTE = "Drafted with help from AI, then read and approved by the hiring team.";
 
 /** The workspace can replace this in Settings. Placeholders: {first_name}, {job_title}, {company}. */
 export const DEFAULT_REJECTION_MESSAGE = [

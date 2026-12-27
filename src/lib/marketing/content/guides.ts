@@ -256,7 +256,7 @@ export const guides: Guide[] = [
       { type: "h2", text: "How Wexley applies these principles", id: "wexley" },
       {
         type: "p",
-        text: "Wexley uses Claude for one job: reading a resume so the candidate doesn't have to retype it. Every AI-filled field is marked and editable by the candidate, and Wexley records which fields they kept. Resume text is treated as untrusted data, never as instructions. Claude never scores, ranks or filters candidates. Those decisions belong to your team.",
+        text: "Wexley uses Claude for two jobs: reading a resume so the candidate doesn't have to retype it, and drafting interview feedback that a person approves after the team has decided. Every AI-filled field is marked and editable by the candidate, and Wexley records which fields they kept. Resume text is treated as untrusted data, never as instructions. Claude never scores, ranks or filters candidates. Those decisions belong to your team.",
       },
       {
         type: "p",

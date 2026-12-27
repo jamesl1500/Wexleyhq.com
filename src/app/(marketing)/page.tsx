@@ -37,7 +37,7 @@ const faqs: Faq[] = [
   },
   {
     q: "Does Wexley use AI to screen or rank candidates?",
-    a: "No. Claude only extracts information the candidate provided, so the candidate can review it. Wexley never uses AI to score, rank, filter or reject candidates. People make hiring decisions.",
+    a: "No. Claude extracts information the candidate provided, so the candidate can review it, and can help your team draft feedback after you've made a decision. Wexley never uses AI to score, rank, filter or reject candidates. People make hiring decisions.",
   },
   {
     q: "How long does it take to get started?",
@@ -235,7 +235,7 @@ export default function Home() {
                 AI that does the typing. People who make the decisions.
               </h2>
               <p className="mt-5 text-lg leading-8 text-stone-300">
-                Claude reads resumes so candidates don&apos;t have to retype them. That&apos;s the job. It never scores,
+                Claude reads resumes so candidates don&apos;t have to retype them, and helps you write kinder feedback. It never scores,
                 ranks or filters anyone, and every field it touches is visible to the candidate and to you.
               </p>
               <ButtonLink href="/responsible-ai" variant="inverse" className="mt-8">

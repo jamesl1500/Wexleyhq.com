@@ -14,7 +14,12 @@ vi.mock("@/lib/email/notify", () => ({
   sendApplicationUpdate: (...a: unknown[]) => sendApplicationUpdate(...a),
 }));
 
-const { addNote, deleteNote, moveApplication, moveApplications, rejectApplications, sendCandidateUpdate } = await import("./applications");
+const draftFeedback = vi.fn();
+const overUserLimit = vi.fn();
+vi.mock("@/lib/dashboard/draft-feedback", () => ({ draftFeedback: (...a: unknown[]) => draftFeedback(...a) }));
+vi.mock("@/lib/security/rate-limit", () => ({ overUserLimit: (...a: unknown[]) => overUserLimit(...a) }));
+
+const { addNote, deleteNote, draftRejectionFeedback, moveApplication, moveApplications, rejectApplications, sendCandidateUpdate } = await import("./applications");
 const APP_2 = "0b6f1a2c-3d4e-4f50-8a61-7b8c9d0e1f2a";
 const DAY = 86_400_000;
 const NOTE = "72d2f1b5-8394-45c6-9012-7d8e9fa0b1c2";
@@ -23,6 +28,48 @@ beforeEach(() => {
   resetState();
   notifyApplicationsRejected.mockReset();
   sendApplicationUpdate.mockReset().mockResolvedValue(true);
+  draftFeedback.mockReset().mockResolvedValue({ note: "A kind note." });
+  overUserLimit.mockReset().mockResolvedValue(false);
+});
+
+describe("draftRejectionFeedback", () => {
+  const rated = (ratings: object, submitted_at: string | null = "2026-01-01T00:00:00Z") => {
+    state.db = createQueryMock({ applications: { data: { id: APP, jobs: { title: "Engineer" }, interviews: [{ scorecards: [{ ratings, submitted_at }] }] } } });
+  };
+  const input = { applicationId: APP, criteria: ["skills"], detail: "  Missed cache staleness  " };
+
+  it("sends the job title, chosen areas and typed detail, and nothing else", async () => {
+    rated({ skills: 2 });
+    expect(await draftRejectionFeedback(input)).toEqual({ note: "A kind note." });
+    expect(draftFeedback).toHaveBeenCalledExactlyOnceWith({ jobTitle: "Engineer", criteria: ["skills"], detail: "Missed cache staleness" });
+    expect(state.db.calls[0].ops).toContainEqual(["eq", ["org_id", ORG_A]]);
+  });
+
+  it("only drafts about areas a submitted scorecard rated", async () => {
+    rated({ skills: 0, communication: 3 });
+    expect((await draftRejectionFeedback(input)).error).toMatch(/rated/);
+    rated({ skills: 2 }, null);
+    expect((await draftRejectionFeedback(input)).error).toMatch(/rated/);
+    expect((await draftRejectionFeedback({ ...input, criteria: [] })).error).toBeTruthy();
+    expect((await draftRejectionFeedback({ ...input, criteria: ["skills", "communication", "collaboration"] })).error).toMatch(/up to 2/);
+    expect(draftFeedback).not.toHaveBeenCalled();
+  });
+
+  it("stops at the limit, for interviewers, and for candidates RLS hides", async () => {
+    expect((await draftRejectionFeedback(input)).error).toMatch(/no longer exists/);
+    rated({ skills: 2 });
+    overUserLimit.mockResolvedValue(true);
+    expect((await draftRejectionFeedback(input)).error).toMatch(/a lot of drafts/);
+    asRole("interviewer");
+    expect((await draftRejectionFeedback(input)).error).toMatch(/permission/);
+    expect(draftFeedback).not.toHaveBeenCalled();
+  });
+
+  it.each([["personal", /personal/], ["unusable", /fair feedback/], ["unavailable", /write it yourself/]])("explains %s", async (problem, message) => {
+    rated({ skills: 2 });
+    draftFeedback.mockResolvedValue({ problem });
+    expect((await draftRejectionFeedback(input)).error).toMatch(message);
+  });
 });
 
 describe("sendCandidateUpdate", () => {
@@ -83,6 +130,14 @@ describe("moveApplication", () => {
     expect(at).toBeGreaterThanOrEqual(before + 2 * DAY);
     expect(at).toBeLessThan(before + 2 * DAY + 60_000);
     expect(notifyApplicationsRejected).toHaveBeenCalledWith([APP]);
+  });
+
+  it("passes approved feedback on, and marks AI drafts", async () => {
+    await moveApplication({ applicationId: APP, stageId: STAGE, category: "skills", feedback: " Nice work ", feedbackAi: true });
+    expect(state.rpc.mock.calls[0][1]).toMatchObject({ p_feedback: "Nice work", p_feedback_ai: true });
+    await moveApplication({ applicationId: APP, stageId: STAGE, category: "skills", feedback: "  ", feedbackAi: true });
+    expect(state.rpc.mock.calls[1][1]).toMatchObject({ p_feedback: null, p_feedback_ai: false });
+    expect((await moveApplication({ applicationId: APP, stageId: STAGE, feedback: "x".repeat(1201) })).error).toBeTruthy();
   });
 
   it("rejects without an email when asked", async () => {

@@ -26,6 +26,22 @@ export const getReplyPromises = cache(async (): Promise<Map<string, ReplyPromise
   return new Map((data ?? []).map((r) => [r.application_id, { due_at: r.due_at, first_reply_at: r.first_reply_at }]));
 });
 
+/** The team's feedback, once the rejection is visible. An extra: the page works without it. */
+export async function getRejectionFeedback(applicationId: string): Promise<{ feedback: string; ai_drafted: boolean } | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_rejection_feedback", { p_application: applicationId });
+  if (error) console.error("portal_rejection_feedback failed", error);
+  return data?.[0] ?? null;
+}
+
+/** Whether to offer "keep me in mind", and until when it's on. An extra, like the feedback. */
+export async function getFutureRoles(applicationId: string): Promise<{ offered: boolean; open_until: string | null }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("portal_future_roles", { p_application: applicationId });
+  if (error) console.error("portal_future_roles failed", error);
+  return data?.[0] ?? { offered: false, open_until: null };
+}
+
 /** When the candidate asked this application's company to delete their data, if they have. */
 export async function getDeletionRequestedAt(applicationId: string): Promise<string | null> {
   const supabase = await createClient();

@@ -1,5 +1,5 @@
 import { INVITE_ROLES, type InviteRole } from "@/lib/auth/onboarding";
-import { fillMessage } from "@/lib/dashboard/rejection";
+import { FEEDBACK_AI_NOTE, FEEDBACK_HEADING, fillMessage } from "@/lib/dashboard/rejection";
 import { isTimeZone } from "@/lib/time-zone";
 import { button, details, divider, esc, heading, layout, para, safeHref, steps } from "./html";
 
@@ -543,17 +543,24 @@ export type ApplicationRejectedData = {
   /** The workspace's message, placeholders not yet filled. */
   message: string;
   careersUrl: string;
+  /** A note about their interviews that a person on the team wrote or approved. */
+  feedback?: { text: string; aiDrafted: boolean } | null;
+  /** For people who were interviewed: where to say they're open to other roles. */
+  futureRolesUrl?: string | null;
 };
 
 /**
  * A kind "not moving forward". The internal reason never appears: the only text
- * is the workspace's own message, which is plain text (escaped, paragraphs kept).
+ * is the workspace's own message and any feedback approved for the candidate,
+ * both plain text (escaped, paragraphs kept).
  */
 export function applicationRejected(d: ApplicationRejectedData): RenderedEmail {
   const name = firstName(d.candidateName);
   const greeting = name ? `Hi ${name},` : "Hi,";
   const body = fillMessage(d.message, { firstName: name, jobTitle: d.jobTitle, company: d.orgName });
   const paragraphs = body.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const feedback = d.feedback?.text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean) ?? [];
+  const aiNote = feedback.length && d.feedback?.aiDrafted ? FEEDBACK_AI_NOTE : null;
   return {
     subject: subject(`An update on your application to ${d.orgName}`),
     html: layout({
@@ -565,12 +572,68 @@ export function applicationRejected(d: ApplicationRejectedData): RenderedEmail {
       body: [
         para(esc(greeting)),
         ...paragraphs.map((p) => para(esc(p).replace(/\n/g, "<br>"))),
+        ...(feedback.length ? [para(`<strong>${esc(FEEDBACK_HEADING)}</strong>`), ...feedback.map((p) => para(esc(p).replace(/\n/g, "<br>")))] : []),
+        aiNote ? para(esc(aiNote), { muted: true, small: true }) : "",
         para(esc(`The ${d.orgName} hiring team`)),
         divider(),
+        d.futureRolesUrl
+          ? para(`Open to other roles at ${esc(d.orgName)}? <a href="${safeHref(d.futureRolesUrl)}" style="color:inherit">Ask them to keep you in mind</a>.`, { muted: true, small: true })
+          : "",
         para(`<a href="${safeHref(d.careersUrl)}" style="color:inherit">See other open roles at ${esc(d.orgName)}</a>`, { muted: true, small: true }),
       ].join(""),
     }),
-    text: plain([greeting, "", ...paragraphs.flatMap((p) => [p, ""]), `The ${d.orgName} hiring team`, "", `Other open roles: ${d.careersUrl}`]),
+    text: plain([
+      greeting,
+      "",
+      ...paragraphs.flatMap((p) => [p, ""]),
+      ...(feedback.length ? [FEEDBACK_HEADING, "", ...feedback.flatMap((p) => [p, ""])] : []),
+      ...(aiNote ? [aiNote, ""] : []),
+      `The ${d.orgName} hiring team`,
+      "",
+      ...(d.futureRolesUrl ? [`Open to other roles? Ask them to keep you in mind: ${d.futureRolesUrl}`] : []),
+      `Other open roles: ${d.careersUrl}`,
+    ]),
+  };
+}
+
+export type SecondLookInviteData = {
+  candidateName: string;
+  orgName: string;
+  /** The job they interviewed for, and the one they're invited to. */
+  pastJobTitle: string;
+  jobTitle: string;
+  accent?: string;
+  logoUrl?: string | null;
+  jobUrl: string;
+  /** Where they can turn these off. */
+  portalUrl: string;
+};
+
+/** "We remembered you": sent only to people who asked to hear about other roles. */
+export function secondLookInvite(d: SecondLookInviteData): RenderedEmail {
+  const name = firstName(d.candidateName);
+  const greeting = name ? `Hi ${name},` : "Hi,";
+  const why = `When you interviewed with us for ${d.pastJobTitle}, you said you were open to other roles. We've opened one we'd like you to look at: ${d.jobTitle}.`;
+  const next = "If it interests you, we'd be glad to see your application. If not, there's nothing you need to do.";
+  return {
+    subject: subject(`${d.orgName} thought of you for ${d.jobTitle}`),
+    html: layout({
+      preheader: `You said you were open to other roles at ${d.orgName}.`,
+      brand: d.orgName,
+      logoUrl: d.logoUrl,
+      accent: d.accent,
+      footer: `You're getting this because you told ${d.orgName} you're open to other roles.`,
+      body: [
+        para(esc(greeting)),
+        para(esc(why)),
+        para(esc(next)),
+        button("See the role", d.jobUrl, d.accent),
+        para(esc(`The ${d.orgName} hiring team`)),
+        divider(),
+        para(`<a href="${safeHref(d.portalUrl)}" style="color:inherit">Stop hearing about other roles</a>`, { muted: true, small: true }),
+      ].join(""),
+    }),
+    text: plain([greeting, "", why, "", next, "", `See the role: ${d.jobUrl}`, "", `The ${d.orgName} hiring team`, "", `Stop hearing about other roles: ${d.portalUrl}`]),
   };
 }
 

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { cx } from "@/components/marketing/ui";
 import { LocalTime } from "@/components/portal/local-time";
 import { OrgBadge, ProgressTracker, StatusPill } from "@/components/portal/status";
+import { FEEDBACK_AI_NOTE } from "@/lib/dashboard/rejection";
 import { accentHex } from "@/lib/dashboard/settings";
 import { EMPLOYMENT_LABELS, REMOTE_LABELS } from "@/lib/jobs/format";
 import { STANDARD_FIELD_LABELS } from "@/lib/portal/labels";
@@ -21,7 +22,8 @@ import {
   type PortalInterview,
 } from "@/lib/portal/model";
 import { portalApplicationPath } from "@/lib/portal/paths";
-import { getDeletionRequestedAt, getPortalApplication, getReplyPromises } from "@/lib/portal/queries";
+import { getDeletionRequestedAt, getFutureRoles, getPortalApplication, getRejectionFeedback, getReplyPromises } from "@/lib/portal/queries";
+import { FutureRoles } from "./future-roles";
 import { InterviewResponse } from "./interview-response";
 import { RequestDeletion } from "./request-deletion";
 import { SlotPicker } from "./slot-picker";
@@ -43,7 +45,12 @@ async function Application({ params, searchParams }: Pick<Props, "params" | "sea
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const app = await getPortalApplication(id);
   if (!app) notFound();
-  const [deletionRequestedAt, promises] = await Promise.all([getDeletionRequestedAt(app.id), getReplyPromises()]);
+  const [deletionRequestedAt, promises, feedback, future] = await Promise.all([
+    getDeletionRequestedAt(app.id),
+    getReplyPromises(),
+    app.status === "rejected" ? getRejectionFeedback(app.id) : null,
+    getFutureRoles(app.id),
+  ]);
   const reply = promiseCopy(promises.get(app.id), app.status, app.org.name);
   const editable = canEdit(app.status);
   const editHref = `${portalApplicationPath(app.id)}/edit`;
@@ -100,6 +107,20 @@ async function Application({ params, searchParams }: Pick<Props, "params" | "sea
           )}
         </p>
       </section>
+
+      {feedback && (
+        <section aria-labelledby="feedback-heading" className="mt-8 rounded-xl bg-white p-6 shadow-sm ring-1 ring-stone-200">
+          <h2 id="feedback-heading" className="font-semibold text-stone-950">
+            Feedback from your interviews
+          </h2>
+          <p className="mt-2 leading-7 break-words whitespace-pre-line text-stone-800">{feedback.feedback}</p>
+          {feedback.ai_drafted && <p className="mt-3 text-xs text-stone-500">{FEEDBACK_AI_NOTE}</p>}
+        </section>
+      )}
+
+      {(future.offered || future.open_until) && !deletionRequestedAt && (
+        <FutureRoles applicationId={app.id} orgName={app.org.name} openUntil={future.open_until} />
+      )}
 
       {app.slot_offers.length > 0 && !isClosed(app.status) && (
         <section aria-labelledby="pick-heading" className="mt-8">
