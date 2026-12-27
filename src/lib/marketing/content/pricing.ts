@@ -128,6 +128,7 @@ export const comparison: { group: string; rows: ComparisonRow[] }[] = [
     rows: [
       { label: "Resume autofill (PDF & Word)", values: [true, true, true, true] },
       { label: "Autofill for custom questions", values: [false, true, true, true] },
+      { label: "AI-drafted interview feedback, approved by you", values: [false, true, true, true] },
       { label: "Field-level AI provenance", values: [true, true, true, true] },
       { label: "AI scoring or ranking of candidates", values: ["Never", "Never", "Never", "Never"] },
     ],

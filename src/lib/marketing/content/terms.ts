@@ -72,7 +72,7 @@ export const terms: LegalDocument = {
       title: "AI features",
       blocks: [
         p(
-          "Wexley uses AI to read resumes and fill in application forms, which the candidate then checks. It doesn't score, rank or recommend candidates. AI can make mistakes, so check anything important against the resume itself. You may not present what it produces as a judgment about a candidate, or use it as the only basis for a hiring decision.",
+          "Wexley uses AI to read resumes and fill in application forms, which the candidate then checks, and to draft interview feedback when your team asks for it. You're responsible for the feedback you send, so read and correct a draft before you approve it. Wexley's AI doesn't score, rank or recommend candidates. AI can make mistakes, so check anything important against the resume itself. You may not present what it produces as a judgment about a candidate, or use it as the only basis for a hiring decision.",
         ),
       ],
     },

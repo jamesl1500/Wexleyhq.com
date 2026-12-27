@@ -4,10 +4,13 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { toFieldErrors, type FieldErrors } from "@/lib/auth/schemas";
 import { actionContext } from "@/lib/dashboard/context";
+import { draftFeedback } from "@/lib/dashboard/draft-feedback";
+import { draftFeedbackSchema, ratedCriteria } from "@/lib/dashboard/feedback";
 import { DEFAULT_TIMING, rejectSchema, rejectionSendAt, type RejectionTiming } from "@/lib/dashboard/rejection";
 import { CANDIDATE_STAGE_KINDS, moveSchema, noteSchema } from "@/lib/dashboard/schemas";
 import { notifyApplicationsRejected, sendApplicationUpdate } from "@/lib/email/notify";
 import { MAX_UPDATE } from "@/lib/replies";
+import { overUserLimit } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
 export type ApplicationActionResult = { error?: string; fieldErrors?: FieldErrors };
@@ -29,7 +32,7 @@ export async function moveApplication(input: unknown): Promise<ApplicationAction
 
   const parsed = moveSchema.safeParse(input);
   if (!parsed.success) return { error: "That isn't a valid move." };
-  const { applicationId, stageId, reason, category, timing } = parsed.data;
+  const { applicationId, stageId, reason, category, timing, feedback, feedbackAi } = parsed.data;
 
   const supabase = await createClient();
   // One transaction in the database: stage change and audit event together, under RLS.
@@ -40,6 +43,9 @@ export async function moveApplication(input: unknown): Promise<ApplicationAction
     p_reason: reason || null,
     p_category: category ?? null,
     ...rejectionTiming(timing),
+    // The database keeps it only for a rejection that's being emailed.
+    p_feedback: feedback || null,
+    p_feedback_ai: Boolean(feedback && feedbackAi),
   });
   if (error) {
     if (error.code === "P0002") return { error: "That candidate or stage no longer exists. Refresh and try again." };
@@ -51,6 +57,49 @@ export async function moveApplication(input: unknown): Promise<ApplicationAction
   if (result.to_kind === "rejected" && result.changed) await notifyApplicationsRejected([applicationId]);
   refresh();
   return {};
+}
+
+export type DraftFeedbackResult = { note?: string; error?: string };
+
+const DRAFT_PROBLEMS = {
+  personal:
+    "We can't draft from that, because part of it reads as personal, not about the job. Describe what you saw in the interview, and check the decision rests on that too.",
+  unusable: "We couldn't turn that into fair feedback. Try describing what you saw in the interview.",
+  unavailable: "We couldn't draft a note just now. Try again, or write it yourself.",
+} as const;
+
+/**
+ * Draft a feedback note for a candidate who was interviewed. Nothing is saved or
+ * sent: it goes back into the reject dialog for a person to edit and approve.
+ */
+export async function draftRejectionFeedback(input: unknown): Promise<DraftFeedbackResult> {
+  const ctx = await actionContext("staff");
+  if ("error" in ctx) return ctx;
+
+  const parsed = draftFeedbackSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Choose at least one area" };
+  const { applicationId, criteria, detail } = parsed.data;
+
+  const supabase = await createClient();
+  const { data: app, error } = await supabase
+    .from("applications")
+    .select("id, jobs(title), interviews(scorecards(ratings, submitted_at))")
+    .eq("org_id", ctx.org.orgId)
+    .eq("id", applicationId)
+    .maybeSingle();
+  if (error) {
+    console.error("feedback lookup failed", error);
+    return { error: DRAFT_PROBLEMS.unavailable };
+  }
+  if (!app?.jobs) return { error: "That candidate no longer exists. Refresh and try again." };
+  const rated = new Set(ratedCriteria(app.interviews.flatMap((i) => i.scorecards)).map((c) => c.key));
+  if (!criteria.every((c) => rated.has(c))) return { error: "Choose areas their interviewers rated." };
+
+  // Checked last, so only requests that would reach Claude count.
+  if (await overUserLimit(ctx.user.id, "feedback-draft")) return { error: "That's a lot of drafts. Wait a few minutes, or write the note yourself." };
+
+  const result = await draftFeedback({ jobTitle: app.jobs.title, criteria, detail });
+  return "note" in result ? { note: result.note } : { error: DRAFT_PROBLEMS[result.problem] };
 }
 
 export type RejectResult = ApplicationActionResult & { rejected?: number };

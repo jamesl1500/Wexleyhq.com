@@ -9,6 +9,7 @@ import { useToast } from "@/components/dashboard/toast";
 import { AiBadge, Avatar, ReplyBadge, StageBadge, selectClass } from "@/components/dashboard/ui";
 import { cx } from "@/components/marketing/ui";
 import { plural, timeAgo } from "@/lib/dashboard/format";
+import { ratedCriteria } from "@/lib/dashboard/feedback";
 import { firstNameOf, rejectedToast } from "@/lib/dashboard/rejection";
 import type { StageKind } from "@/lib/dashboard/schemas";
 import { replyDue, type ReplyClock } from "@/lib/replies";
@@ -23,7 +24,7 @@ export type BoardApplication = {
   ai_prefilled_fields: string[];
   withdrawn_at?: string | null;
   candidates: { full_name: string; email: string } | null;
-  interviews?: { scheduled_at: string | null }[];
+  interviews?: { scheduled_at: string | null; scorecards?: { ratings: unknown; submitted_at: string | null }[] }[];
   application_replies?: ReplyClock | null;
 };
 
@@ -429,6 +430,11 @@ export function Board({
         preview={
           rejectPreview
             ? { ...rejectPreview, firstName: rejecting?.ids.length === 1 ? firstNameOf(rejectingOne?.candidates?.full_name) : null }
+            : null
+        }
+        feedback={
+          rejectingOne
+            ? { applicationId: rejectingOne.id, criteria: ratedCriteria((rejectingOne.interviews ?? []).flatMap((i) => i.scorecards ?? [])) }
             : null
         }
         onClose={() => setRejecting(null)}

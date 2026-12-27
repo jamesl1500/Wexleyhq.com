@@ -107,6 +107,88 @@ export type Database = {
           },
         ]
       }
+      future_role_consents: {
+        Row: {
+          candidate_id: string
+          expires_at: string
+          given_at: string
+          org_id: string
+        }
+        Insert: {
+          candidate_id: string
+          expires_at: string
+          given_at?: string
+          org_id: string
+        }
+        Update: {
+          candidate_id?: string
+          expires_at?: string
+          given_at?: string
+          org_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "future_role_consents_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: true
+            referencedRelation: "candidates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "future_role_consents_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      second_look_invites: {
+        Row: {
+          candidate_id: string
+          created_at: string
+          invited_by: string | null
+          job_id: string
+          org_id: string
+        }
+        Insert: {
+          candidate_id: string
+          created_at?: string
+          invited_by?: string | null
+          job_id: string
+          org_id: string
+        }
+        Update: {
+          candidate_id?: string
+          created_at?: string
+          invited_by?: string | null
+          job_id?: string
+          org_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "second_look_invites_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: false
+            referencedRelation: "candidates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "second_look_invites_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "second_look_invites_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       application_replies: {
         Row: {
           application_id: string
@@ -160,6 +242,8 @@ export type Database = {
           rejected_reason: string | null
           rejection_category: string | null
           rejected_from_kind: Database["public"]["Enums"]["stage_kind"] | null
+          rejection_feedback: string | null
+          rejection_feedback_ai: boolean
           rejection_visible_at: string | null
           rejection_email: boolean
           resume_id: string | null
@@ -180,6 +264,8 @@ export type Database = {
           rejected_reason?: string | null
           rejection_category?: string | null
           rejected_from_kind?: Database["public"]["Enums"]["stage_kind"] | null
+          rejection_feedback?: string | null
+          rejection_feedback_ai?: boolean
           rejection_visible_at?: string | null
           rejection_email?: boolean
           resume_id?: string | null
@@ -200,6 +286,8 @@ export type Database = {
           rejected_reason?: string | null
           rejection_category?: string | null
           rejected_from_kind?: Database["public"]["Enums"]["stage_kind"] | null
+          rejection_feedback?: string | null
+          rejection_feedback_ai?: boolean
           rejection_visible_at?: string | null
           rejection_email?: boolean
           resume_id?: string | null
@@ -998,6 +1086,38 @@ export type Database = {
         Args: { p_ids: number[] }
         Returns: undefined
       }
+      portal_rejection_feedback: {
+        Args: { p_application: string }
+        Returns: { feedback: string; ai_drafted: boolean }[]
+      }
+      portal_future_roles: {
+        Args: { p_application: string }
+        Returns: { offered: boolean; open_until: string | null }[]
+      }
+      portal_set_future_roles: {
+        Args: { p_application: string; p_open: boolean }
+        Returns: string | null
+      }
+      second_look: {
+        Args: { p_job: string }
+        Returns: {
+          candidate_id: string
+          full_name: string
+          application_id: string
+          job_title: string
+          department: string | null
+          same_department: boolean
+          ended_at: string
+          withdrew: boolean
+          rejection_category: string | null
+          invited_at: string | null
+          scorecards: Json
+        }[]
+      }
+      invite_second_look: {
+        Args: { p_job: string; p_candidate: string }
+        Returns: boolean
+      }
       portal_reply_promises: {
         Args: never
         Returns: {
@@ -1148,6 +1268,8 @@ export type Database = {
           p_category?: string | null
           p_visible_at?: string | null
           p_email?: boolean
+          p_feedback?: string | null
+          p_feedback_ai?: boolean
         }
         Returns: Json
       }

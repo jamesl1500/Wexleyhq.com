@@ -102,6 +102,14 @@ npx supabase gen types typescript --project-id lwdeuwfpbvqbgakyzivs > src/lib/su
 - **Reply promise:** a job can promise a reply within 3 to 14 days (`jobs.reply_within_days`). It shows on the posting, in the confirmation and in the candidate portal, and staff see a countdown on the board, the candidate's page and the overview. Overdue candidates go to the top of their column.
   - **What counts:** an email about their application that was actually sent: an interview invite or offered times, a rejection, or *Send an update* from the candidate's page. Moving a card doesn't count. Without Resend configured, nothing does.
   - **Stored** in `application_replies`, written only by database triggers. Staff can read it but not change it. The due date is fixed when someone applies. People who applied before the feature existed aren't tracked.
+- **Interview feedback:** when you reject someone whose scorecards are in, the dialog can add a short note about their interviews to the rejection email. Write it, or pick one or two scorecard areas and choose *Draft with AI* (`src/lib/dashboard/draft-feedback.ts`).
+  - **What Claude gets:** the job title, the areas picked and what the person typed. Not the candidate's name, resume, ratings or anyone's scorecard notes. It declines to draft from personal remarks.
+  - **Approval:** a draft can't be sent until someone ticks that they've read it. `applications.rejection_feedback_ai` records that AI drafted it, and the email and portal tell the candidate.
+  - Limited to 20 drafts per person every 10 minutes and 100 a day. It uses `claude-opus-5-6`, which Anthropic only offers with 30-day data retention, so it won't work under a zero-retention agreement.
+- **Second look:** an open job's page lists past candidates who asked to hear about other roles, with every scorecard behind each one (`second_look()`).
+  - **Who:** they opted in within the last 12 months, their earlier application is over, at least as many interviewers said yes as no, they haven't applied to this job, and nothing else of theirs is in progress. Same department first, then most recent. No AI is involved.
+  - **Inviting** emails them a link to apply, once per job. Nobody is added to a job without applying.
+  - **Consent** is in `future_role_consents`, which only the candidate can change, from the portal.
 - **Response record:** admins can show "Replies to 96% of applicants, usually within 4 days" on the careers and job pages (*Settings → Workspace*, off by default). `org_response_record()` covers everyone who applied in the 90 days ending 14 days ago, on every job, so each has had 14 days to hear back. It needs 10 applicants. It can be hidden but not edited; deleting a candidate removes them from it.
 - **Sources:** add `?source=linkedin` (or `utm_source`) to a careers or job link and applications from that visit record it. It shows on the candidate's page and in the overview's *Where candidates come from*. Without one, the source is the careers page.
 - **Overview:** `org_insights()` returns 14 days of applications, the funnel for open jobs, stalled candidates and sources in one call. Times show in the viewer's time zone.
@@ -170,6 +178,8 @@ Candidates follow their applications at `/candidate`.
   - download an interview as a calendar file;
   - withdraw an application that's still in progress;
   - ask the company to delete their data (see *Deleting data*);
+  - read feedback on their interviews, if the team sent any;
+  - after an interview, once the application is over, say they're open to other roles there. Everyone interviewed gets the choice, so it gives nothing away about their scorecards;
   - edit an application that's still in progress (`/candidate/applications/[id]/edit`): name, phone, location, links and answers to the job's questions. The email can't change, because it's how the portal finds them, and a new resume still goes by email. Answers are checked with the apply form's rules. `portal_update_application` re-checks the basics (only the job's questions, http(s) links, required answers), keeps answers to questions the job has since removed, and clears the "from your resume" marker on anything rewritten. Contact details live on the per-company candidate record, so they change for every application to that company.
 - **Staff see:** responses on the interview list, a withdrawn banner and board badge, timeline entries (including "Candidate updated their application: phone and 2 answers"), and an email to whoever scheduled the interview (or posted the job) for responses and withdrawals. Edits send no email. Each edit's event keeps the previous values for audit; the candidate's own history shows only that an edit happened. A trigger stops staff from writing the candidate-owned columns.
 - **Emails link in:** the application confirmation links to the portal, and the candidate's interview invite links to the application to confirm.
@@ -194,6 +204,7 @@ Two kinds of email, sent two ways:
   | --- | --- | --- |
   | Application received | Candidate | They apply |
   | Update from the team | Candidate | Staff use *Send an update* |
+  | Second look | Candidate | Staff invite a past finalist who opted in to apply for another role |
   | New application | Job creator (or owners and admins if they've left) | A candidate applies |
   | Interview scheduled | Panel, plus the candidate if *Email the candidate* is ticked | An interview is scheduled |
   | Interview cancelled | Panel, plus the candidate if they were emailed about it | An upcoming interview is cancelled |
@@ -222,7 +233,7 @@ npm run test:watch  # Vitest, watch mode
 
 - **Unit tests** (`src/**/*.test.ts`, Node): redirect safety, error mapping, slugs, every zod schema, the auth and onboarding Server Functions, the invite actions, the `/auth/confirm` route and the proxy. Supabase, `next/navigation` and `next/headers` are mocked (`test/mocks.ts`), so no network or real project is touched.
 - **Component tests** (`*.test.tsx`, jsdom): the sign-up, workspace and team forms with react-hook-form, including server field errors mapped onto fields. Also the pipeline board (drag and drop, undo, filtering, the reject dialog, bulk reject and bulk move), the candidates list (bulk move, reject and CSV export) and saved views, the portal time picker, the interview scheduler and scorecard forms, and the command palette.
-- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`, `demographics.sql`, `abuse_and_plans.sql`, `rejections.sql`, `self_scheduling.sql`, `saved_views_bulk_move.sql`, `data_deletion.sql`, `reply_promise.sql`): run against a real project. They cover:
+- **Database tests** (`supabase/tests/invitations.sql`, `dashboard.sql`, `interviews.sql`, `billing.sql`, `email_outbox.sql`, `portal.sql`, `team_apply.sql`, `demographics.sql`, `abuse_and_plans.sql`, `rejections.sql`, `self_scheduling.sql`, `saved_views_bulk_move.sql`, `data_deletion.sql`, `reply_promise.sql`, `feedback_second_look.sql`): run against a real project. They cover:
   - onboarding RPCs and tenant isolation;
   - interviewer visibility and `move_application`;
   - the team directory and summaries;
@@ -232,6 +243,7 @@ npm run test:watch  # Vitest, watch mode
   - the email outbox: idempotency, claiming and access (`email_outbox.sql`);
   - the candidate portal: verified-email matching, no leaks of internal data, responses, withdrawals, edits and the staff write guard (`portal.sql`);
   - reply promises: due dates, which emails count, that staff can't forge or delete a missed reply, and the response record's arithmetic (`reply_promise.sql`);
+  - rejection feedback staying hidden until the rejection is due, consent only the candidate can change, and who a second look lists (`feedback_second_look.sql`);
   - matching team emails for the apply check (`team_apply.sql`);
   - self-identification storage, privacy and admin-only totals (`demographics.sql`);
   - rate limits, abandoned-resume cleanup and plan features (`abuse_and_plans.sql`);

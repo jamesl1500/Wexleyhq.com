@@ -21,6 +21,7 @@ import {
   interviewSlotsOffered,
   newApplication,
   newLead,
+  secondLookInvite,
   teamInvite,
   type InterviewEmailData,
 } from "./templates";
@@ -156,7 +157,7 @@ export function notifyApplicationsRejected(applicationIds: string[]): Promise<vo
     const admin = createAdminClient();
     const { data: apps } = await admin
       .from("applications")
-      .select("id, org_id, job_id, candidate_id, withdrawn_at, rejection_email, rejection_visible_at")
+      .select("id, org_id, job_id, candidate_id, withdrawn_at, rejection_email, rejection_visible_at, rejection_feedback, rejection_feedback_ai, interviews(scheduled_at)")
       .in("id", applicationIds);
     const wanted = (apps ?? []).filter((a) => a.rejection_email && a.rejection_visible_at && !a.withdrawn_at);
     if (!wanted.length) return;
@@ -192,6 +193,11 @@ export function notifyApplicationsRejected(applicationIds: string[]): Promise<vo
           logoUrl: org.logoUrl,
             message: readRejectionMessage(settings.rejection_message),
             careersUrl: `${site.url}/jobs/${org.slug}`,
+            feedback: app.rejection_feedback ? { text: app.rejection_feedback, aiDrafted: app.rejection_feedback_ai } : null,
+            // The portal offers this to everyone who was interviewed (portal_future_roles).
+            futureRolesUrl: app.interviews.some((i) => i.scheduled_at && new Date(i.scheduled_at) < new Date())
+              ? `${site.url}${portalApplicationPath(app.id)}`
+              : null,
           }),
           // A rejection that was undone and made again is a new email.
           idempotencyKey: `application.rejected:${app.id}:${sendAt.getTime()}`,
@@ -244,6 +250,54 @@ export async function sendApplicationUpdate(applicationId: string, message: stri
     ]);
   });
   return queued.length > 0;
+}
+
+/**
+ * Invite a past finalist to apply. The caller has already checked that they opted
+ * in. Returns the job's title if the email was queued, or null.
+ */
+export async function sendSecondLookInvite(d: {
+  jobId: string;
+  candidateId: string;
+  /** The earlier application, for its job title and the link to opt out. */
+  applicationId: string;
+  senderId: string;
+}): Promise<string | null> {
+  let sent: string | null = null;
+  await safely("second look", async () => {
+    const admin = createAdminClient();
+    const [{ data: job }, { data: candidate }, { data: past }, [sender]] = await Promise.all([
+      admin.from("jobs").select("title, slug, org_id").eq("id", d.jobId).maybeSingle(),
+      admin.from("candidates").select("full_name, email, org_id").eq("id", d.candidateId).maybeSingle(),
+      admin.from("applications").select("jobs(title)").eq("id", d.applicationId).eq("candidate_id", d.candidateId).maybeSingle(),
+      people([d.senderId]),
+    ]);
+    if (!job || !candidate || !past?.jobs || job.org_id !== candidate.org_id) return;
+    const org = await loadOrg(job.org_id);
+    if (!org) return;
+    const queued = await queueEmails([
+      {
+        orgId: org.id,
+        template: "second_look_invite",
+        to: candidate.email,
+        fromName: via(org.name),
+        replyTo: sender?.email ?? null,
+        email: secondLookInvite({
+          candidateName: candidate.full_name,
+          orgName: org.name,
+          pastJobTitle: past.jobs.title,
+          jobTitle: job.title,
+          accent: org.accent,
+          logoUrl: org.logoUrl,
+          jobUrl: `${site.url}/jobs/${org.slug}/${job.slug}?source=second_look`,
+          portalUrl: `${site.url}${portalApplicationPath(d.applicationId)}`,
+        }),
+        idempotencyKey: `second_look:${d.jobId}:${d.candidateId}`,
+      },
+    ]);
+    if (queued.length) sent = job.title;
+  });
+  return sent;
 }
 
 /** The job's creator if they're still on the team, otherwise the owners and admins. */

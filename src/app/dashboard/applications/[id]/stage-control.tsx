@@ -6,6 +6,7 @@ import { useToast } from "@/components/dashboard/toast";
 import { buttonClass, selectClass } from "@/components/dashboard/ui";
 import { cx } from "@/components/marketing/ui";
 import { rejectedToast } from "@/lib/dashboard/rejection";
+import type { RatedCriterion } from "@/lib/dashboard/feedback";
 import type { StageKind } from "@/lib/dashboard/schemas";
 import { moveApplication } from "../../actions/applications";
 
@@ -15,12 +16,15 @@ export function StageControl({
   currentStageId,
   stages,
   preview,
+  rated = [],
 }: {
   applicationId: string;
   candidateName: string | null;
   currentStageId: string;
   stages: { id: string; name: string; kind: StageKind }[];
   preview: RejectPreview | null;
+  /** What their interviewers rated, for the feedback note. */
+  rated?: RatedCriterion[];
 }) {
   const toast = useToast();
   const [stageId, setStageId] = useState(currentStageId);
@@ -87,6 +91,7 @@ export function StageControl({
         open={rejectInto !== null}
         who={candidateName}
         preview={preview}
+        feedback={{ applicationId, criteria: rated }}
         onClose={() => setRejectInto(null)}
         onConfirm={(values) => {
           const into = rejectInto;

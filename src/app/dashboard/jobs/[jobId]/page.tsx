@@ -11,8 +11,11 @@ import { canManageJobs, canMoveCandidates, isAdmin } from "@/lib/dashboard/permi
 import { BOARD_LIMIT, getBoard, getOrgSettings } from "@/lib/dashboard/queries";
 import { Board } from "./board";
 import { JobStatusActions } from "./job-status";
+import { SecondLook } from "./second-look";
 
 export const metadata = { title: "Pipeline" };
+/** Drafting feedback from the reject dialog can take a while. */
+export const maxDuration = 60;
 
 export default function JobPage({ params, searchParams }: PageProps<"/dashboard/jobs/[jobId]">) {
   return (
@@ -77,6 +80,12 @@ async function JobBoard({
           </>
         }
       />
+
+      {job.status === "open" && (
+        <Suspense fallback={null}>
+          <SecondLook jobId={job.id} />
+        </Suspense>
+      )}
 
       {applications.length === 0 ? (
         <EmptyState

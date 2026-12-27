@@ -28,7 +28,7 @@ vi.mock("next/navigation", () => ({ redirect: h.redirect }));
 vi.mock("@/lib/portal/queries", () => ({ getPortalApplication: h.getApp }));
 
 const { after } = await import("next/server");
-const { pickInterviewSlot, requestDataDeletion, respondToInterview, sendCandidateLink, updateApplication, withdrawApplication } = await import("./actions");
+const { pickInterviewSlot, requestDataDeletion, respondToInterview, sendCandidateLink, setFutureRoles, updateApplication, withdrawApplication } = await import("./actions");
 
 const IV = "83e3a2c6-94a5-46d7-8123-8e9fa0b1c2d3";
 const APP = "50b0df93-6172-43a4-9ef0-5b6c7d8e9fa0";
@@ -104,6 +104,24 @@ describe("requestDataDeletion", () => {
     h.rpc.mockResolvedValue({ data: null, error: { code: "P0002", message: "x" } });
     expect((await requestDataDeletion(APP)).error).toMatch(/removed by the hiring team/);
     expect((await requestDataDeletion("nope")).error).toBeTruthy();
+  });
+});
+
+describe("setFutureRoles", () => {
+  it("saves the choice either way", async () => {
+    expect(await setFutureRoles(APP, true)).toEqual({});
+    expect(await setFutureRoles(APP, false)).toEqual({});
+    expect(h.rpc.mock.calls.slice(-2)).toEqual([
+      ["portal_set_future_roles", { p_application: APP, p_open: true }],
+      ["portal_set_future_roles", { p_application: APP, p_open: false }],
+    ]);
+  });
+
+  it("explains when it isn't offered, and checks its input", async () => {
+    h.rpc.mockResolvedValue({ data: null, error: { code: "55000", hint: "not_offered", message: "x" } });
+    expect((await setFutureRoles(APP, true)).error).toMatch(/isn't available/);
+    expect((await setFutureRoles("nope", true)).error).toBeTruthy();
+    expect((await setFutureRoles(APP, "yes" as never)).error).toBeTruthy();
   });
 });
 

@@ -10,7 +10,7 @@ export const privacy: LegalDocument = {
   path: "/privacy",
   summary: [
     "If you applied for a job, the company you applied to decides what happens to your application. Wexley handles it for them.",
-    "AI reads your resume once, to fill in the form for you. It never scores or ranks you.",
+    "AI reads your resume once, to fill in the form for you, and can help a company write you feedback. It never scores or ranks you.",
     "We don't sell personal information or use it for advertising.",
     "You can delete your account yourself, and ask any company you applied to through Wexley to delete your data.",
   ],
@@ -40,7 +40,8 @@ export const privacy: LegalDocument = {
           "Your answers to the company's questions, and how you found the job.",
           "Your interview responses, including times you pick and any note you add, and your reason for withdrawing if you give one.",
           "Answers to voluntary questions about gender, race or ethnicity, veteran status and disability, if the company asks and you choose to answer. These are kept apart from your application. The company's owners and admins can only see totals, never your answers.",
-          "What the company's team records about your application, such as its stage, notes and interview scorecards.",
+          "What the company's team records about your application, such as its stage, notes and interview scorecards, and any feedback it sends you.",
+          "Whether you've asked a company to keep you in mind for other roles, and any invitation it sends you because of that.",
         ),
         h3("If you follow your applications in the candidate portal"),
         ul("The email address you sign in with. We use it to find the applications you sent."),
@@ -89,6 +90,9 @@ export const privacy: LegalDocument = {
         p(
           "When you upload a resume, we send it to Claude, an AI model made by Anthropic, along with any of the job's questions that a resume could answer. Claude picks out details and fills in the form. You check and can change everything before you send it.",
         ),
+        p(
+          "If a company turns you down after an interview, its team can ask Claude to help write feedback for you. Claude gets the job title, the areas the team picked, such as communication, and what the team typed about the interview. We don't send it your name, resume or scorecards. Someone on the team has to read and approve the note before it's sent, and it tells you that AI helped.",
+        ),
         ul(
           "Claude doesn't score, rank or recommend candidates, and no decision about you is made by AI in Wexley.",
           "Each resume is read once.",
@@ -110,7 +114,7 @@ export const privacy: LegalDocument = {
           ["Supabase", "Database, sign-in and file storage", "Everything stored in Wexley, including resumes"],
           ["Vercel", "Hosts the website and app", "Data passing through, and server logs"],
           ["Google", "Website analytics", "Pages visited, clicks, browser and device details"],
-          ["Anthropic", "Reads resumes to fill in forms", "Resumes and the questions a resume could answer"],
+          ["Anthropic", "Reads resumes to fill in forms, and helps teams draft feedback", "Resumes and the questions a resume could answer; for feedback, the job title and what the team wrote about the interview"],
           ["Resend", "Sends email", "Email addresses and message contents"],
           ["Stripe", "Takes payments", "Billing contact, card and payment details of paying companies"],
           ["Cloudflare", "Tells people from bots", "IP address and browser signals when you apply or ask for a demo"],
@@ -136,6 +140,7 @@ export const privacy: LegalDocument = {
           ["What", "How long"],
           ["Applications, resumes, notes and interviews", "Until the company deletes the candidate or its workspace"],
           ["A resume you uploaded without sending the application", "24 hours, then deleted by a daily job"],
+          ["Your choice to be kept in mind for other roles", "12 months, or until you turn it off"],
           ["Your account and profile", "Until you delete them"],
           ["Emails we sent", "Contents for 30 days, and a record that they were sent for a year"],
           ["Demo requests", "24 months, or until you ask us to delete them"],
@@ -153,6 +158,7 @@ export const privacy: LegalDocument = {
         h3("If you applied for a job"),
         ul(
           "**See and correct it.** Sign in to the [candidate portal](/candidate) with the email you applied with. You can edit an application until it's closed.",
+          "**Be kept in mind for other roles, or not.** After an interview, you can tell a company in the portal that you're open to its other roles. It's off unless you turn it on, and you can turn it off at any time.",
           "**Have it deleted.** Open the application in the portal and choose “Ask this company to delete my data”. We email the company's admins, and they decide, because the application is theirs. If they don't answer, write to us and we'll pass it on again.",
           "**Delete your portal account.** Go to [Delete your account](/account/delete). Applications stay with the companies, so ask them first.",
         ),

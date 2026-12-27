@@ -7,7 +7,7 @@ import { breadcrumbLd, faqLd, pageMetadata, type Faq } from "@/lib/marketing/seo
 export const metadata = pageMetadata({
   title: "Responsible AI in Hiring: Our Principles",
   description:
-    "How Wexley uses AI in recruiting: Claude reads resumes so candidates don't have to retype them. It never scores, ranks or rejects candidates. Every AI-filled field is visible, editable and recorded.",
+    "How Wexley uses AI in recruiting: Claude reads resumes so candidates don't have to retype them, and helps teams write feedback. It never scores, ranks or rejects candidates, and people check everything it produces.",
   path: "/responsible-ai",
 });
 
@@ -17,17 +17,17 @@ const principles = [
   {
     n: "01",
     title: "AI assists people. It never judges them.",
-    body: "Claude has one job in Wexley: reading a resume so the candidate doesn't have to retype it. It doesn't score, rank, filter, summarize fit or recommend rejections. Every advance and reject decision is made by a person on your team.",
+    body: "Claude has two jobs in Wexley: reading a resume so the candidate doesn't have to retype it, and drafting feedback for someone your team has interviewed and decided not to hire. It doesn't score, rank, filter, summarize fit or recommend rejections. Every advance and reject decision is made by a person on your team.",
   },
   {
     n: "02",
     title: "The candidate sees everything the AI did.",
-    body: "Every field Claude fills carries a “From your resume” badge, and the candidate is asked to review before submitting. Nothing is submitted on a candidate's behalf without them seeing it.",
+    body: "Every field Claude fills carries a “From your resume” badge, and the candidate is asked to review before submitting. Nothing is submitted on a candidate's behalf without them seeing it. If AI helped draft their feedback, the email says so.",
   },
   {
     n: "03",
-    title: "The candidate always has the final word.",
-    body: "Autofill only fills empty fields, so it never overwrites what a candidate typed. Any field can be edited, and editing removes the AI marker, because the answer is now theirs.",
+    title: "A person always has the final word.",
+    body: "Autofill only fills empty fields, so it never overwrites what a candidate typed. Any field can be edited, and editing removes the AI marker, because the answer is now theirs. A feedback draft can't be sent until someone on the hiring team has read it and approved it.",
   },
   {
     n: "04",
@@ -42,18 +42,18 @@ const principles = [
   {
     n: "06",
     title: "Minimal processing.",
-    body: "Each resume is parsed at most once, only to fill the application it was uploaded for. Questions that need the candidate's own voice, like “Why this role?”, are always left to the candidate.",
+    body: "Each resume is parsed at most once, only to fill the application it was uploaded for. Questions that need the candidate's own voice, like “Why this role?”, are always left to the candidate. To draft feedback, Claude gets the job title, the areas your team picked and what they typed. It doesn't get the candidate's name, resume or scorecards.",
   },
 ];
 
 const faqs: Faq[] = [
   {
     q: "Which AI model does Wexley use?",
-    a: "Wexley uses Anthropic's Claude to read resumes and extract application fields.",
+    a: "Wexley uses Anthropic's Claude to read resumes and extract application fields, and to draft interview feedback for a person to approve.",
   },
   {
     q: "Is Wexley an automated employment decision tool?",
-    a: "Wexley's AI doesn't score, rank, classify or make recommendations about candidates. It extracts information the candidate supplied so they can review it. Your obligations depend on your jurisdiction and how you use any tool, so check with your counsel, but Wexley is designed to keep decisions with people.",
+    a: "Wexley's AI doesn't score, rank, classify or make recommendations about candidates. It extracts information the candidate supplied so they can review it, and drafts feedback after your team has made its decision. Your obligations depend on your jurisdiction and how you use any tool, so check with your counsel, but Wexley is designed to keep decisions with people.",
   },
   {
     q: "Can candidates apply without AI?",
@@ -117,6 +117,7 @@ export default function ResponsibleAiPage() {
                   <li>✓ Read resumes (PDF and Word)</li>
                   <li>✓ Pre-fill contact details and links</li>
                   <li>✓ Pre-fill custom questions you mark as resume-answerable</li>
+                  <li>✓ Draft interview feedback for your team to edit and approve</li>
                 </ul>
               </div>
               <div>
@@ -124,6 +125,7 @@ export default function ResponsibleAiPage() {
                 <ul className="mt-3 space-y-2 text-sm">
                   <li>✕ Scores or ranks candidates</li>
                   <li>✕ Filters or rejects applications</li>
+                  <li>✕ Sends anything a person hasn&apos;t approved</li>
                   <li>✕ Writes candidates&apos; personal answers for them</li>
                 </ul>
               </div>

@@ -54,7 +54,7 @@ export function describeEvent(type: string, payload: Payload): string {
       const to = str(p.to) ?? "another stage";
       if (p.to_kind === "rejected") {
         const why = [rejectionCategoryLabel(p.category), str(p.reason)].filter(Boolean).join(". ");
-        const emailed = str(p.email_at) ? " · email scheduled" : "";
+        const emailed = str(p.email_at) ? (str(p.feedback) ? " · email with feedback scheduled" : " · email scheduled") : "";
         return `${why ? `Rejected: ${why}` : "Rejected"}${emailed}`;
       }
       if (p.to_kind === "hired") return "Marked as hired";
@@ -96,6 +96,10 @@ export function describeEvent(type: string, payload: Payload): string {
     case "candidate.update_sent": {
       const message = str(p.message);
       return message ? `Emailed the candidate: “${message}”` : "Emailed the candidate an update";
+    }
+    case "candidate.second_look": {
+      const job = str(p.job);
+      return job ? `Invited to apply for ${job}` : "Invited to apply for another role";
     }
     case "candidate.deletion_requested":
       return "Candidate asked for their data to be deleted";

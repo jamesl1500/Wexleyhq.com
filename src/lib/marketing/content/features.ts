@@ -105,7 +105,7 @@ export const features: FeaturePage[] = [
       },
       {
         q: "Does Claude decide which candidates are good?",
-        a: "No. Claude only extracts information the candidate provided so the candidate can review it. It never scores, ranks or filters candidates, and hiring decisions stay with your team.",
+        a: "No. Claude extracts information the candidate provided so the candidate can review it. It never scores, ranks or filters candidates, and hiring decisions stay with your team.",
       },
       {
         q: "What happens if the autofill gets something wrong?",
@@ -367,7 +367,7 @@ export const features: FeaturePage[] = [
       },
       {
         q: "Does AI write or summarize interview feedback?",
-        a: "Not today. Scorecards are written by your interviewers. If we add AI assistance to feedback in future, it will follow the same rule as everywhere in Wexley: AI never scores or ranks candidates.",
+        a: "Scorecards are always written by your interviewers. If you turn someone down after interviewing them, AI can help you draft a short note to them from the points you choose. You edit and approve it before it's sent, and the candidate is told AI helped. AI never scores or ranks candidates.",
       },
     ],
   },
